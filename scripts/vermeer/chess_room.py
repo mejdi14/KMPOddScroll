@@ -7,6 +7,7 @@ from PIL import Image, ImageDraw, ImageFilter
 
 from build import grid, image8, mesh, sample, save, smooth, texture_batches, xyz
 from chess_right_wall import build_right_wall
+from chess_tabletop import split_tabletop
 
 HERE = Path(__file__).resolve().parent
 ART = HERE / "art"
@@ -21,7 +22,11 @@ ORIGIN = np.array((514, 210))
 CX, HORIZON, FOCAL = 768, 322, 740
 EYE, HEIGHT = 1.53, 2.85
 FRONT, RIGHT, END_Z = -2.70, 2.76, 4.0
-ROUTE = [(0, EYE, 0), (0, EYE, -.14), (.012, EYE, -.29)]
+TABLE_Y, BOARD_Y = .76, .79
+# The first two spans are the short walk in the room. The final spans bring
+# the eye over the near edge of the table, looking down at the board.
+ROUTE = [(0, EYE, 0), (0, EYE, -.09), (.008, EYE, -.22),
+         (.04, 1.73, -.77), (.075, 1.91, -1.38)]
 
 # Outline of the group as a whole. Keeping the three intersecting silhouettes
 # and tabletop together preserves their original occlusion and brushwork.
@@ -94,23 +99,35 @@ def shell_depth(x, y):
     return length * -dz
 
 
+def level_depth(y, level):
+    return (EYE - level) * FOCAL / np.maximum(y - HORIZON, 1)
+
+
 def board_depth(x, y):
-    # A single plane across the playable patch. Its gentle rake keeps the
-    # upright chessmen legible and fixes their feet to the same projection.
-    _, dy, dz = ray(x, y)
-    return 1.68 / (1 - .38 * dy / -dz)
+    return level_depth(y, BOARD_Y)
 
 
 def foreground_depth(x, y):
-    # Use the table plane at the field, then carry it towards the two table
-    # feet. Keep each face at a stable distance as the eye steps forward.
+    # Recover the horizontal board and table through the painted perspective.
+    # Blend into the sitters behind the far edge and the hanging cloth below
+    # the near edge. Hold the checker field itself on one uninterrupted plane.
+    far = 2.55 - .12 * smooth(848, 1120, x)
     field = board_depth(x, y)
-    far = 2.18 - .22 * smooth(830, 954, x)
-    depth = far + (field - far) * smooth(464, 481, y)
-    near = 1.51 + .08 * smooth(945, 1065, x)
-    depth += (near - depth) * smooth(632, 717, y)
-    floor = EYE / np.maximum(.01, -ray(x, y)[1]) * -ray(x, y)[2]
-    return np.minimum(depth, floor)
+    # A smooth minimum meets the table from above without folding the sleeve
+    # back across itself in the high view. The bevel is outside the grid.
+    rounding = .09
+    join = np.maximum(rounding - np.abs(field - far), 0)
+    depth = np.minimum(far, field) - join * join / (4 * rounding)
+    near = 1.50 + .11 * smooth(945, 1065, x)
+    # Beneath the near edge the cloth hangs vertically.
+    depth = np.maximum(depth, near)
+    return np.minimum(depth, level_depth(y, 0))
+
+
+def cup_depth(x, y):
+    # The rim stands at the back of the saucer. Use a single inclined patch
+    # between their contacts so the porcelain stays continuous from above.
+    return 1.65 + .52 * (level_depth(y, TABLE_Y + .075) - 1.65)
 
 
 def projective_layer(index, bounds, dimensions, shape, nx, ny):
@@ -221,7 +238,11 @@ def build():
     empty = Image.open(ART / "chess-room-empty.webp").convert("RGB")
     plate = Image.open(DRAW / "museum_chess_plate.webp").convert("RGB")
     wide = registered_front(study, plate)
-    architecture, (walls, people) = front_layers(wide, empty)
+    field = Image.open(DRAW / "museum_chess_field_detail.webp").convert("RGB")
+    clean, cup, cup_bounds = split_tabletop(wide, field, ORIGIN)
+    architecture, (walls, people) = front_layers(clean, empty)
+    cup.save(DRAW / "museum_chess_room_cup.webp", quality=96, method=6)
+    cup_layer = projective_layer(4, cup_bounds, cup.size, cup_depth, 24, 22)
     layers = surroundings(architecture, empty)
     corner_paint = [np.mean(study.crop(box), axis=(0,1))
                     for box in ((1505, 220, 1525, 640), (1505, 699, 1525, 735))]
@@ -234,7 +255,7 @@ def build():
                   w=np.ones(4), idx=np.empty((0,3), dtype=np.int16))
     camera = dict(hFov=np.degrees(2*np.arctan(254/FOCAL)), tilt=0,
                   yawMax=55, pitchDown=9, pitchUp=10)
-    save(RES / "files" / "museum_chess_room.bin", camera, ROUTE, texture_batches(layers) + [anchor])
+    save(RES / "files" / "museum_chess_room.bin", camera, ROUTE, texture_batches(layers) + [anchor, cup_layer])
 
 
 if __name__ == "__main__":

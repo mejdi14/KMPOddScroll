@@ -4,6 +4,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.ColorFilter
@@ -18,8 +19,10 @@ import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
 import kotlin.math.floor
+import kotlin.math.sqrt
 
 // The crop of each actual chessman in the transparent atlas, its place in the
 // supplied 508 × 604 painting, and the point at which its base meets the board.
@@ -70,19 +73,25 @@ internal class PlacedChessman(val square: Int, val piece: ChessPiece) {
     fun scaleAt(square: Int): Float =
         depth(if (piece.kind == ChessKind.QUEEN) 4 else piece.id) / depth(square)
 
-    fun covers(point: Offset, alpha: ChessSilhouettes): Boolean {
-        val local = (point - foot) / scale - sprite.origin
+    fun covers(point: Offset, alpha: ChessSilhouettes, base: Offset = foot): Boolean {
+        val local = (point - base) / scale - sprite.origin
         if (local.x < 0f || local.y < 0f || local.x >= sprite.size.width || local.y >= sprite.size.height) return false
         return alpha.opaque(sprite.crop.x + local.x.toInt(), local.y.toInt())
     }
 
-    fun draw(scope: DrawScope, atlas: ImageBitmap, base: Offset, scale: Float = this.scale) = with(scope) {
+    fun draw(
+        scope: DrawScope,
+        atlas: ImageBitmap,
+        base: Offset,
+        scale: Float = this.scale,
+        opacity: Float = 1f,
+    ) = with(scope) {
         val origin = base + sprite.origin * scale
         withTransform({
             translate(origin.x, origin.y)
             scale(scale, scale, Offset.Zero)
         }) {
-            drawImage(atlas, srcOffset = sprite.crop, srcSize = sprite.size, dstSize = sprite.size,
+            drawImage(atlas, srcOffset = sprite.crop, srcSize = sprite.size, dstSize = sprite.size, alpha = opacity,
                 colorFilter = if (piece.kind == ChessKind.QUEEN && piece.side == ChessSide.BLACK) darkPromotion else null,
                 filterQuality = FilterQuality.Medium)
         }
@@ -105,11 +114,10 @@ internal class PaintedSlide(
     val before: List<PlacedChessman>,
     val moving: PlacedChessman,
     val destination: PlacedChessman,
-    val start: Offset,
+    val release: Offset?,
 ) {
     val progress = Animatable(0f)
     val after = result.paintOrder()
-    val destinationScale = moving.scaleAt(destination.square)
 }
 
 // The near cup masks the last squares. A chessman behind its rim stays behind it as it moves.
@@ -126,71 +134,196 @@ private val cup = Path().apply {
     close()
 }
 
-private fun squarePath(square: Int): Path {
+private fun boardPoint(x: Float, y: Float) = gridToPaint.map(Offset(x, y))
+
+private fun DrawScope.withPaintProjection(projection: RoomBoardProjection, block: DrawScope.() -> Unit) =
+    withTransform({ transform(projection.matrix) }) {
+        withTransform({ translate(-boardPaint.left, -boardPaint.top) }, block)
+    }
+
+private fun squarePath(square: Int, projection: RoomBoardProjection): Path {
     val x = (square % 8).toFloat()
     val y = (square / 8).toFloat()
-    val p = Path()
-    for ((index, corner) in listOf(Offset(x, y), Offset(x + 1, y), Offset(x + 1, y + 1), Offset(x, y + 1)).withIndex()) {
-        val point = gridToPaint.map(corner)
-        if (index == 0) p.moveTo(point.x, point.y) else p.lineTo(point.x, point.y)
+    val topLeft = projection.toScreen(boardPoint(x, y))
+    val topRight = projection.toScreen(boardPoint(x + 1f, y))
+    val bottomRight = projection.toScreen(boardPoint(x + 1f, y + 1f))
+    val bottomLeft = projection.toScreen(boardPoint(x, y + 1f))
+    return Path().apply {
+        moveTo(topLeft.x, topLeft.y)
+        lineTo(topRight.x, topRight.y)
+        lineTo(bottomRight.x, bottomRight.y)
+        lineTo(bottomLeft.x, bottomLeft.y)
+        close()
     }
-    p.close()
-    return p
 }
 
-private val squareOutlines = List(64, ::squarePath)
+private fun DrawScope.drawChessPieces(atlas: ImageBitmap, men: List<PlacedChessman>) {
+    for (man in men) man.draw(this, atlas, man.foot)
+}
 
-internal fun DrawScope.drawChessPieces(
-    atlas: ImageBitmap,
+internal fun PlacedChessman.screenFoot(projection: RoomBoardProjection, detail: Float): Offset {
+    if (detail >= 1f) return projection.toScreen(squareCenter)
+    val original = projection.toScreen(foot)
+    return original + (projection.toScreen(squareCenter) - original) * detail
+}
+
+internal fun List<PlacedChessman>.screenOrder(projection: RoomBoardProjection, detail: Float) =
+    sortedBy { it.screenFoot(projection, detail).y }
+
+private fun cellSize(projection: RoomBoardProjection, square: Int): Float {
+    val center = cellCenter(square)
+    val x = projection.toScreen(gridToPaint.map(center + Offset(0.5f, 0f))) -
+        projection.toScreen(gridToPaint.map(center - Offset(0.5f, 0f)))
+    val y = projection.toScreen(gridToPaint.map(center + Offset(0f, 0.5f))) -
+        projection.toScreen(gridToPaint.map(center - Offset(0f, 0.5f)))
+    return sqrt((x.getDistanceSquared() + y.getDistanceSquared()) * 0.5f)
+}
+
+// The center of each turned base is planted on the center of its square.
+private val playFoot = Offset(0.5f, 0.76f)
+private const val playSpriteScale = 1.26f
+// A faint contact shadow under the turned base follows the window light.
+private val contactShadow = Brush.radialGradient(
+    listOf(Color(0x65332215), Color.Transparent), center = Offset.Zero, radius = 1f,
+)
+
+internal class PlayChessmen(private val atlas: ImageBitmap) {
+    private val alpha = ChessSilhouettes(atlas)
+    private val cellPixels = IntSize(atlas.width / 3, atlas.height / 2)
+
+    private fun crop(piece: ChessPiece): IntOffset {
+        val cell = when (piece.kind) {
+            ChessKind.KING -> if (piece.side == ChessSide.WHITE) 0 else 4
+            ChessKind.QUEEN -> 1
+            ChessKind.KNIGHT -> 2
+            else -> if (piece.side == ChessSide.WHITE) 3 else 5
+        }
+        return IntOffset(cell % 3 * cellPixels.width, cell / 3 * cellPixels.height)
+    }
+
+    fun covers(point: Offset, man: PlacedChessman, projection: RoomBoardProjection, detail: Float): Boolean {
+        val side = cellSize(projection, man.square) * playSpriteScale
+        if (side <= 0f) return false
+        val local = (point - man.screenFoot(projection, detail)) / side + playFoot
+        if (local.x !in 0f..<1f || local.y !in 0f..<1f) return false
+        val origin = crop(man.piece)
+        return alpha.opaque(origin.x + (local.x * cellPixels.width).toInt(), origin.y + (local.y * cellPixels.height).toInt())
+    }
+
+    fun draw(scope: DrawScope, piece: ChessPiece, base: Offset, cell: Float, opacity: Float) = with(scope) {
+        val side = cell * playSpriteScale
+        val origin = base - playFoot * side
+        withTransform({
+            translate(base.x + cell * .06f, base.y + cell * .025f)
+            scale(cell * .34f, cell * .14f, Offset.Zero)
+        }) {
+            drawOval(contactShadow, topLeft = Offset(-1f, -1f), size = Size(2f, 2f), alpha = opacity)
+        }
+        withTransform({
+            translate(origin.x, origin.y)
+            scale(side / cellPixels.width, side / cellPixels.height, Offset.Zero)
+        }) {
+            drawImage(atlas, srcOffset = crop(piece), srcSize = cellPixels, dstSize = cellPixels,
+                alpha = opacity, filterQuality = FilterQuality.Medium,
+                colorFilter = if (piece.kind == ChessKind.QUEEN && piece.side == ChessSide.BLACK) darkPromotion else null)
+        }
+    }
+}
+
+internal fun DrawScope.drawPlayableBoard(
+    picture: ScenePicture,
+    projection: RoomBoardProjection,
+    detail: Float,
+    playMen: PlayChessmen?,
     men: List<PlacedChessman>,
-    selected: Int? = null,
-    destinations: Set<Int> = emptySet(),
-    dragFoot: Offset? = null,
-    slide: PaintedSlide? = null,
-    hintSquare: Int? = null,
-) = clipPath(cup, ClipOp.Difference) {
-    if (selected != null) {
-        drawPath(squareOutlines[selected], Color(0xFFC5E5CB), style = Stroke(0.75f))
-        for (square in destinations) {
-            val center = gridToPaint.map(cellCenter(square))
-            drawOval(Color(0xD7E8E6B2), center - Offset(1.7f, 0.85f), Size(3.4f, 1.7f))
-            drawPath(squareOutlines[square], Color(0xA5EFE6C0), style = Stroke(0.45f))
-        }
-    }
-    if (slide != null) {
-        drawPaintedSlide(atlas, slide)
-    } else {
-        for (man in men) {
-            if (man.square != selected || dragFoot == null) man.draw(this, atlas, man.foot)
-        }
-        if (dragFoot != null) men.firstOrNull { it.square == selected }?.draw(this, atlas, dragFoot)
-    }
-    if (hintSquare != null) {
-        val outline = squareOutlines[hintSquare]
-        drawPath(outline, Color(0x65F5B846))
-        drawPath(outline, Color(0xFF4A2D0B), style = Stroke(1.65f))
-        drawPath(outline, Color(0xFFFFD768), style = Stroke(0.85f))
-    }
-}
-
-private fun DrawScope.drawPaintedSlide(atlas: ImageBitmap, slide: PaintedSlide) {
-    val progress = slide.progress.value.coerceIn(0f, 1f)
-    if (progress == 1f) {
-        for (man in slide.after) man.draw(this, atlas, man.foot)
+    selected: Int?,
+    destinations: Set<Int>,
+    dragFoot: Offset?,
+    slide: PaintedSlide?,
+    hintSquare: Int?,
+) {
+    if (detail <= 0f) {
+        withPaintProjection(projection) { drawChessPieces(picture.pieces, men) }
         return
     }
-    val foot = slide.start + (slide.destination.foot - slide.start) * progress
-    val scale = lerp(slide.moving.scale, slide.destinationScale, progress)
-    var drewMoving = false
-    for (man in slide.before) {
-        if (man.square == slide.moving.square) continue
-        if (!drewMoving && man.foot.y > foot.y) {
-            slide.moving.draw(this, atlas, foot, scale)
-            drewMoving = true
+
+    picture.playField?.let { image ->
+        withPaintProjection(projection) {
+            withTransform({
+                transform(gridToPaint)
+                scale(8f / image.width, 8f / image.height, Offset.Zero)
+            }) {
+                drawImage(image, alpha = detail, filterQuality = FilterQuality.Medium)
+            }
         }
-        man.draw(this, atlas, man.foot)
     }
-    if (!drewMoving) slide.moving.draw(this, atlas, foot, scale)
+    if (selected != null) {
+        drawPath(squarePath(selected, projection), Color(0xFFC5E5CB), style = Stroke(1.8.dp.toPx()))
+        for (square in destinations) {
+            val center = projection.toScreen(gridToPaint.map(cellCenter(square)))
+            drawCircle(Color(0xE8EFE6C0), cellSize(projection, square) * 0.08f, center)
+            drawPath(squarePath(square, projection), Color(0xA5EFE6C0), style = Stroke(1.dp.toPx()))
+        }
+    }
+
+    fun drawMan(
+        man: PlacedChessman,
+        foot: Offset,
+        cell: Float,
+        paintedScale: Float,
+        opacity: Float = 1f,
+    ) {
+        val oldOpacity = if (playMen == null) opacity else opacity * (1f - detail)
+        if (oldOpacity > 0f) {
+            val paintFoot = projection.toPaint(foot)
+            withPaintProjection(projection) {
+                withTransform({ scale(1f, if (playMen != null) 1f - .60f * detail else 1f, paintFoot) }) {
+                    man.draw(this, picture.pieces, paintFoot, paintedScale, oldOpacity)
+                }
+            }
+        }
+        playMen?.draw(this, man.piece, foot, cell, opacity * detail)
+    }
+
+    if (slide != null && slide.progress.value < 1f) {
+        val progress = slide.progress.value.coerceIn(0f, 1f)
+        val moving = slide.moving
+        val start = slide.release?.let(projection::toScreen) ?: moving.screenFoot(projection, detail)
+        val destination = slide.destination.screenFoot(projection, detail)
+        val foot = start + (destination - start) * progress
+        val cell = lerp(cellSize(projection, moving.square), cellSize(projection, slide.destination.square), progress)
+        val paintedScale = lerp(moving.scale, moving.scaleAt(slide.destination.square), progress)
+        var drewMoving = false
+        val before = slide.before.screenOrder(projection, detail)
+        for (man in before) {
+            if (man.square == moving.square) continue
+            val manFoot = man.screenFoot(projection, detail)
+            if (!drewMoving && manFoot.y > foot.y) {
+                drawMan(moving, foot, cell, paintedScale)
+                drewMoving = true
+            }
+            val captured = slide.after.none { it.piece.id == man.piece.id }
+            drawMan(man, manFoot, cellSize(projection, man.square), man.scale,
+                if (captured) 1f - progress else 1f)
+        }
+        if (!drewMoving) drawMan(moving, foot, cell, paintedScale)
+    } else {
+        val ordered = men.screenOrder(projection, detail)
+        for (man in ordered) {
+            if (man.square == selected && dragFoot != null) continue
+            drawMan(man, man.screenFoot(projection, detail), cellSize(projection, man.square), man.scale)
+        }
+        if (dragFoot != null) men.firstOrNull { it.square == selected }?.let { man ->
+            drawMan(man, dragFoot, cellSize(projection, man.square), man.scale)
+        }
+    }
+
+    if (hintSquare != null) {
+        val outline = squarePath(hintSquare, projection)
+        drawPath(outline, Color(0x65F5B846))
+        drawPath(outline, Color(0xFF4A2D0B), style = Stroke(3.dp.toPx()))
+        drawPath(outline, Color(0xFFFFD768), style = Stroke(1.5.dp.toPx()))
+    }
 }
 
 // The sides of the original photograph inside its black-and-gold studio frame.
@@ -207,7 +340,7 @@ internal fun DrawScope.drawChessFrame(picture: ScenePicture, frame: Matrix, posi
             scale(chessPhotoInFrame.width / PHOTO_W, chessPhotoInFrame.height / PHOTO_H, Offset.Zero)
         }) {
             drawImage(picture.plate, filterQuality = FilterQuality.Medium)
-            drawChessPieces(picture.pieces, position.paintOrder())
+            clipPath(cup, ClipOp.Difference) { drawChessPieces(picture.pieces, position.paintOrder()) }
         }
     }
 }

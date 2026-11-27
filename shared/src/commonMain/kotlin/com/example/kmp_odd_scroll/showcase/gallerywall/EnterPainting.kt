@@ -79,6 +79,8 @@ class GalleryWallScene(
     chessPlate: ImageBitmap? = null,
     chessPieces: ImageBitmap? = null,
     internal val chessRoom: GalleryWallScene? = null,
+    chessFieldDetail: ImageBitmap? = null,
+    chessPlayPieces: ImageBitmap? = null,
 ) {
     internal val hFov: Float
     internal val tilt: Float
@@ -121,7 +123,8 @@ class GalleryWallScene(
                 val y = layer.uv[2 * first + 1].toInt()
                 val width = layer.uv[layer.uv.size - 2].toInt() - x + 1
                 val height = layer.uv.last().toInt() - y + 1
-                ScenePicture(atlas, IntOffset(x, y), IntSize(width, height), chessPlate, chessPieces)
+                ScenePicture(atlas, IntOffset(x, y), IntSize(width, height), chessPlate, chessPieces,
+                    chessFieldDetail, chessPlayPieces)
             }
         }
     }
@@ -133,6 +136,8 @@ internal class ScenePicture(
     val size: IntSize,
     val plate: ImageBitmap,
     val pieces: ImageBitmap,
+    val playField: ImageBitmap?,
+    val playPieces: ImageBitmap?,
 )
 
 internal class SceneLayer(
@@ -189,6 +194,7 @@ private const val WATER_DRIFT = 5f
 internal class EnterPainting {
     private var forScene: GalleryWallScene? = null
     private var meshes: List<Mesh> = emptyList()
+    private var boardMarker: Mesh? = null
     private val eye = FloatArray(3)
     private var fx = 0f
     private var fy = 0f
@@ -248,6 +254,7 @@ internal class EnterPainting {
             }
             Mesh(layer, vertices, paint)
         }
+        boardMarker = meshes.firstOrNull { it.z.size == 4 && it.layer.indices.isEmpty() }
     }
 
     private fun placeCamera(scene: GalleryWallScene, route: Float, yaw: Float, pitch: Float) {
@@ -266,17 +273,15 @@ internal class EnterPainting {
 
     /** Measure the destination of the approach using the same lens as the room. */
     fun projectBoard(scene: GalleryWallScene, bounds: Rect, route: Float, yaw: Float, pitch: Float): List<Offset>? {
-        val marker = meshes.lastOrNull() ?: return null
-        if (marker.z.size != 4 || marker.layer.indices.isNotEmpty()) return null
+        val marker = boardMarker ?: return null
         placeCamera(scene, route, yaw, pitch)
         project(marker, bounds.width / (2f * tan(scene.hFov / 2f)), bounds.center.x, bounds.center.y, 0f, 0f, 0f)
         return boardCorners()
     }
 
     /** An indexless four-vertex grid marks the board in the baked chess room. */
-    fun boardCorners(): List<Offset>? {
-        val marker = meshes.lastOrNull() ?: return null
-        if (marker.z.size != 4 || marker.layer.indices.isNotEmpty()) return null
+    private fun boardCorners(): List<Offset>? {
+        val marker = boardMarker ?: return null
         val tl = screenCorner(marker, 0) ?: return null
         val tr = screenCorner(marker, 1) ?: return null
         val br = screenCorner(marker, 3) ?: return null
@@ -304,6 +309,7 @@ internal class EnterPainting {
         pitch: Float,
         time: Float,
         chessPosition: ChessPosition?,
+        drawBoard: (DrawScope.(List<Offset>?) -> Unit)? = null,
     ) {
         chessFrame = null
         val e = progress.clamped(0f, 1f)
@@ -327,7 +333,11 @@ internal class EnterPainting {
                 val layer = mesh.layer
                 if (layer.kind == WATER && water <= 0.001f) continue
                 project(mesh, focal, cx, cy, water, walked, time)
-                if (layer.indices.isEmpty()) continue
+                if (layer.indices.isEmpty()) {
+                    // The interactive surface sits between the tabletop and the near cup.
+                    if (mesh === boardMarker) drawBoard?.invoke(this, boardCorners())
+                    continue
+                }
                 drawIntoCanvas { it.drawVertices(mesh.vertices, BlendMode.Modulate, mesh.paint) }
                 if (layer === scene.chessFrameLayer && (canEnterChess || chessPosition != null)) {
                     val corners = chessFrameCorners(mesh)

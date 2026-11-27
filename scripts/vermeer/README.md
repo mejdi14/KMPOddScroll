@@ -16,23 +16,28 @@ python3 scripts/vermeer/build.py
 
 The playable chessboard uses the supplied reproduction in `art/chess-players-original.jpg`.
 The generator traces eight transparent pieces and fills the board behind them
-with paint sampled from nearby squares. Its output provides the texture under
-a lifted piece and the sprite atlas used for play.
+with paint sampled from nearby squares. These cutouts keep the pieces in the
+studio frame and room entry faithful to the reproduction.
 
 ```sh
 python3 scripts/vermeer/chess_layers.py scripts/vermeer/art/chess-players-original.jpg
+python3 scripts/vermeer/chess_field_detail.py
 ```
 
 The framed puzzle opens into the corner shown in the reproduction. Its 508 × 604
-pixels sit at (514, 210) on the wider canvas. The foreground keeps the three
-players, cups and table together. An empty study fills the space immediately
-behind them, and the stove stands along the right wall. The camera can turn
+pixels sit at (514, 210) on the wider canvas. The three players share a
+foreground layer with the table. The near cup and saucer have their own layer,
+with the squares and wood restored underneath. An empty study fills the space
+behind the players, and the stove stands along the right wall. The camera can turn
 55° to the right and retrace its path to the original viewpoint.
 
-The last four vertices mark a rectangular patch of the tabletop in the original
-painting coordinates. The room uses the restored board underneath the live
-chessmen. Drawing, picking, dragging and hints all use that patch's projection
-as the camera moves closer. Rebuild the chess layers before baking the room.
+A four-vertex marker lies on the horizontal board between the tabletop and
+the cup. On **Play chess**, the eye moves over the near edge, rises and tips
+57° down. The field gradually gains detail sampled from the painting's own
+squares. The original chessmen blend into six painted studies seen from above,
+with their bases centered on the playable squares. Drawing, tapping, dragging
+and hints use the same projected grid. Rebuild the chess layers before baking
+the room.
 
 ```sh
 python3 scripts/vermeer/chess_room.py
@@ -60,6 +65,16 @@ Outpainting edit, landscape 1536x1024. This is a masked canvas: the tan gray mar
 
 ```text
 Background restoration of edit target, preserve the EXACT same 1536x1024 landscape camera and framing. Remove the entire gathering of three men, their chairs, the table, cloth, board, cups, shoes, and their shadows. Fill only the holes with the plain unadorned blue-grey room plaster, the white window sill and reveal, the dark blue-grey painted baseboard across the back wall at y=742, and the uninterrupted honey oak plank floorboards up to the bottom edge. Preserve the exact large window including lace, every mullion and the outside view on the left, preserve the complete door on the right, perfect match to every unoccluded pixel. No furniture, no people. One uninterrupted quiet empty room, restrained same pigment same light same brushwork, not an interpretation.
+```
+
+#### Chessmen seen from above
+
+`museum_chess_play_pieces.webp` holds six 192 × 192 cells. The reference was
+`art/chess-players-original.jpg`. Each cutout is centered horizontally, with
+the bottom of its base at 82% of the cell height.
+
+```text
+Create ONE transparent sprite sheet of SIX isolated antique chessmen for a playable detail of this painting. Reference image is color, light and oil technique reference only. Landscape 3:2 atlas organized in 3 columns and 2 rows, one freestanding chessman centered in each cell with wide transparent gutters and no contact between them. All SIX shown in the SAME elevated three-quarter viewpoint, looking down toward the board at about 54 degrees below the horizontal, so the circular stepped bases look like broad elliptical discs, crowns and tops are very visible, the pieces slightly foreshortened. Light comes softly from a window on upper left. Exact order: TOP row left a pale honey boxwood KING with small cross finial, middle a pale honey boxwood QUEEN with scalloped coronet, right a pale honey boxwood KNIGHT with a carved horse facing left. BOTTOM row left a pale honey boxwood PAWN (simple spherical head), middle a dark ebonized wood KING with cross finial, right a dark ebonized wood PAWN (spherical head). Period 19th century petite hand-turned chessmen with restrained ornament. Each is a handful of confident softly edged 1885 Norwegian realist oil brushstrokes with thin ochre glazes, ochre glints and brown shadows. Dark ones are warm near-black with sparse dark-silver glints. Natural variation and fine hints of painterly texture; broad shapes, enough information to distinguish each at tiny size. No board, no floor, no labels, no background, no drop shadows outside silhouettes, no modern symbols, no outlines, no shiny 3D rendering. All six entire shapes from crown to plinth on genuine transparent alpha.
 ```
 
 #### Paper reverse

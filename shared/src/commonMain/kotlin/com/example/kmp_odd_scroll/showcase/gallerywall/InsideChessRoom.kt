@@ -30,8 +30,6 @@ import androidx.compose.ui.geometry.center
 import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.geometry.toRect
 import androidx.compose.ui.graphics.Matrix
-import androidx.compose.ui.graphics.drawscope.translate
-import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
@@ -47,12 +45,12 @@ import kotlin.math.abs
 import kotlin.math.ln
 
 // The room's four indexless board markers are baked at these photo coordinates.
-private val boardPaint = Rect(177f, 275f, 378f, 415f)
+internal val boardPaint = Rect(177f, 275f, 378f, 415f)
 // Painted horizon, also used by the level camera in chess_room.py.
 private const val PHOTO_HORIZON = 112f
 private val paintedBoardCenter = Offset(284f, 375f)
 
-private class RoomBoardProjection {
+internal class RoomBoardProjection {
     val matrix = Matrix()
     private val inverse = Matrix()
     private val quad = FloatArray(8)
@@ -75,7 +73,17 @@ private class RoomBoardProjection {
     fun toPaint(screen: Offset): Offset =
         if (valid) inverse.map(screen) + boardPaint.topLeft else Offset.Unspecified
 
-    fun centerOnScreen(): Offset = matrix.map(paintedBoardCenter - boardPaint.topLeft)
+    fun toScreen(paint: Offset): Offset = matrix.map(paint - boardPaint.topLeft)
+
+    fun gridBounds(): Rect {
+        val corners = paintedGridCorners
+        val a = toScreen(Offset(corners[0], corners[1]))
+        val b = toScreen(Offset(corners[2], corners[3]))
+        val c = toScreen(Offset(corners[4], corners[5]))
+        val d = toScreen(Offset(corners[6], corners[7]))
+        return Rect(minOf(a.x, b.x, c.x, d.x), minOf(a.y, b.y, c.y, d.y),
+            maxOf(a.x, b.x, c.x, d.x), maxOf(a.y, b.y, c.y, d.y))
+    }
 }
 
 private class RoomLook(private val scene: GalleryWallScene) {
@@ -131,7 +139,7 @@ internal fun InsideChessRoom(
     }
     LaunchedEffect(approaching) {
         val destination = if (approaching) 1f else 0f
-        val duration = (1100 * abs(destination - focus.value)).toInt()
+        val duration = (1650 * abs(destination - focus.value)).toInt()
         focus.animateTo(destination, tween(duration, easing = LinearEasing))
     }
 
@@ -155,7 +163,7 @@ internal fun InsideChessRoom(
     }
 
     Box(Modifier.fillMaxSize().clipToBounds().onSizeChanged { viewport = it }) {
-        ChessPuzzle(picture, position, onMove, playing, projection::toPaint, { approaching = false }) { drawPieces ->
+        ChessPuzzle(picture, position, onMove, playing, projection, { approaching = false }) { drawBoard ->
             Canvas(Modifier.fillMaxSize()
                 .semantics {
                     if (exploring) {
@@ -198,7 +206,7 @@ internal fun InsideChessRoom(
                     val step = smoothstep(0f, 1f, focus.value) * walk
                     val roomRoute = lerp(route.value * walk, 1f, step)
                     val yaw = look.yaw * walk * (1f - step)
-                    val playPitch = -scene.pitchDown * 0.35f
+                    val playPitch = -1.00f // about 57 degrees down over the near edge
                     val pitch = lerp(look.pitch * walk, playPitch, step)
                     // Keep unusually wide or tall panes within the painted front wall when centered.
                     val fittedWidth = maxOf(photo.width, size.width * PHOTO_W / 1460f, size.height * PHOTO_W / 1250f)
@@ -207,33 +215,33 @@ internal fun InsideChessRoom(
                     val halfBase = Offset(baseWidth / 2f, photo.height / 2f)
                     val principal = Offset(photo.center.x, horizon)
                     val base = Rect(principal - halfBase, principal + halfBase)
-                    // Fit at the end of the walk so the lens can ease to a stable target.
-                    val corners = if (step > 0f) render.projectBoard(scene, base, 1f, 0f, playPitch) else null
-                    val lens = if (corners == null) base else {
-                        val region = Rect(
-                            corners.minOf { it.x }, corners.minOf { it.y },
-                            corners.maxOf { it.x }, corners.maxOf { it.y },
-                        )
-                        val portrait = size.width < size.height
-                        val boardWidth = size.width * if (portrait) 0.92f else 0.78f
-                        val boardHeight = minOf(size.height * 0.78f, maxOf(size.height * 0.55f, size.height - 132.dp.toPx()))
-                        val zoom = minOf(boardWidth / region.width, boardHeight / region.height, if (portrait) 2.25f else 2f)
-                        val scale = lerp(1f, zoom, step)
-                        val aim = size.center + Offset(0f, if (portrait) 0f else size.height * 0.10f)
-                        val center = base.center + (aim - region.center) * step
-                        // Changing the lens rectangle applies the same magnification and shift to every layer.
-                        val lensCenter = center + (base.center - region.center) * (scale - 1f)
-                        val half = Offset(base.width, base.height) * (scale / 2f)
-                        Rect(lensCenter - half, lensCenter + half)
+                    val lens = if (step == 0f) base else {
+                        fun gridAt(route: Float, yaw: Float, pitch: Float): Rect? {
+                            projection.update(render.projectBoard(scene, base, route, yaw, pitch))
+                            return if (projection.valid) projection.gridBounds() else null
+                        }
+                        // Interpolate the framing from where the visitor actually stopped.
+                        // The optical center moves as well as the eye, keeping the near rail in view.
+                        val start = gridAt(route.value * walk, look.yaw * walk, look.pitch * walk)
+                        val end = gridAt(1f, 0f, playPitch)
+                        val grid = gridAt(roomRoute, yaw, pitch)
+                        if (start != null && end != null && grid != null && !end.isEmpty && !grid.isEmpty) {
+                            val hud = minOf(56.dp.toPx(), size.height * .15f)
+                            val endScale = minOf(size.width * .90f / end.width, (size.height - 2f * hud) * .94f / end.height)
+                            val width = lerp(start.width, end.width * endScale, step)
+                            val height = lerp(start.height, end.height * endScale, step)
+                            val scale = minOf(width / grid.width, height / grid.height)
+                            val target = start.center + (size.center - start.center) * step
+                            val center = target + (base.center - grid.center) * scale
+                            val half = Offset(base.width, base.height) * (scale / 2f)
+                            Rect(center - half, center + half)
+                        } else base
                     }
                     render.draw(this, scene, null, lens.left, lens.top, lens.right, lens.bottom,
-                        1f, roomRoute, yaw, pitch, 0f, null)
-                    projection.update(render.boardCorners())
-                    boardVisible = projection.valid && size.toRect().contains(projection.centerOnScreen())
-                    if (projection.valid) {
-                        withTransform({ transform(projection.matrix) }) {
-                            translate(-boardPaint.left, -boardPaint.top, block = drawPieces)
-                        }
+                        1f, roomRoute, yaw, pitch, 0f, null) { corners ->
+                        projection.update(corners)
+                        boardVisible = projection.valid && size.toRect().contains(projection.toScreen(paintedBoardCenter))
+                        if (projection.valid) drawBoard(smoothstep(.16f, .94f, step))
                     }
                 }
             }
