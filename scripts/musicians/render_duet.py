@@ -48,6 +48,7 @@ RHYTHM = (
 )
 DURATION_MS = len(MELODY) * BAR_STEPS * STEP_MS
 FRAME_COUNT = round(DURATION_MS * RATE / 1000)
+TAMBOURINE_ENTRY_MS = BAR_STEPS * STEP_MS
 
 
 @dataclass(frozen=True, order=True)
@@ -56,6 +57,10 @@ class Event:
     instrument: int
     pitch: int
     intensity: int
+
+    @property
+    def audible(self):
+        return self.instrument == TANBUR or self.time_ms >= TAMBOURINE_ENTRY_MS
 
 
 def compose():
@@ -164,31 +169,12 @@ def render_tambourine(event, rng):
     return signal
 
 
-def render_audio(events):
-    rng = random.Random(126)
-    bus = [0.0] * FRAME_COUNT
-    melody = [event for event in events if event.instrument == TANBUR]
-    next_note_by_time = {
-        event.time_ms: melody[(index + 1) % len(melody)].time_ms
-        for index, event in enumerate(melody)
-    }
-    for event in events:
-        if event.instrument == TANBUR:
-            until_next = (next_note_by_time[event.time_ms] - event.time_ms) % DURATION_MS
-            strike = render_tanbur(event, rng, until_next)
-            volume = 0.82
-        else:
-            strike = render_tambourine(event, rng)
-            volume = 0.58
-        start = round(event.time_ms * RATE / 1000)
-        # Carry decays through the boundary so frame zero follows the last frame
-        # in the same room and with the same residual string vibration.
-        for offset, sample in enumerate(strike):
-            bus[(start + offset) % FRAME_COUNT] += sample * volume
-
-    room_tail = bus[-1]
-    for sample in bus[-80:]:
-        room_tail += 0.29 * (sample - room_tail)
+def add_room(bus, wraps):
+    room_tail = 0.0
+    if wraps:
+        room_tail = bus[-1]
+        for sample in bus[-80:]:
+            room_tail += 0.29 * (sample - room_tail)
     room_input = [0.0] * FRAME_COUNT
     for index, sample in enumerate(bus):
         room_tail += 0.29 * (sample - room_tail)
@@ -196,9 +182,44 @@ def render_audio(events):
     for delay_ms, volume in ((19, 0.13), (37, 0.087), (61, 0.064),
                              (83, 0.046), (117, 0.028), (157, 0.017)):
         delay = round(delay_ms * RATE / 1000)
+        if not wraps:
+            for index in range(delay, FRAME_COUNT):
+                bus[index] += volume * room_input[index - delay]
+            continue
         for index, sample in enumerate(room_input):
             bus[(index + delay) % FRAME_COUNT] += volume * sample
 
+
+def render_audio(events):
+    rng = random.Random(126)
+    strings = [0.0] * FRAME_COUNT
+    percussion = [0.0] * FRAME_COUNT
+    melody = [event for event in events if event.instrument == TANBUR]
+    next_note_by_time = {
+        event.time_ms: melody[(index + 1) % len(melody)].time_ms
+        for index, event in enumerate(melody)
+    }
+    for event in events:
+        start = round(event.time_ms * RATE / 1000)
+        if event.instrument == TANBUR:
+            until_next = (next_note_by_time[event.time_ms] - event.time_ms) % DURATION_MS
+            strike = render_tanbur(event, rng, until_next)
+            for offset, sample in enumerate(strike):
+                strings[(start + offset) % FRAME_COUNT] += sample * 0.82
+        else:
+            # Preserve the shared random stream so the tanbur keeps the same plucks.
+            strike = render_tambourine(event, rng)
+            if event.audible:
+                for offset, sample in enumerate(strike[:FRAME_COUNT - start]):
+                    percussion[start + offset] += sample * 0.58
+
+    # Only the string and its reflections carry through into the opening measure.
+    add_room(strings, wraps=True)
+    add_room(percussion, wraps=False)
+    release_frames = round(0.060 * RATE)
+    for remaining in range(release_frames):
+        percussion[FRAME_COUNT - 1 - remaining] *= remaining / release_frames
+    bus = [string + drum for string, drum in zip(strings, percussion)]
     average = sum(bus) / FRAME_COUNT
     scale = 0.88 * 32767 / max(abs(sample - average) for sample in bus)
     pcm = array("h", (round((sample - average) * scale) for sample in bus))
@@ -215,7 +236,7 @@ def main():
         audio.setparams((1, 2, RATE, FRAME_COUNT, "NONE", "not compressed"))
         audio.writeframes(pcm.tobytes())
     rows = [str(DURATION_MS)]
-    rows.extend(f"{e.time_ms} {e.instrument} {e.pitch} {e.intensity}" for e in events)
+    rows.extend(f"{e.time_ms} {e.instrument} {e.pitch} {e.intensity}" for e in events if e.audible)
     (resources / "musicians_score.txt").write_text("\n".join(rows) + "\n", encoding="utf-8")
 
 

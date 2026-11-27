@@ -229,8 +229,10 @@ room and into the frame in the studio.
 
 On the right wall of the chess room, tap Osman Hamdi Bey’s *Two Musician Girls*
 to step inside. The view faces the musicians as they play an original tanbur
-and tambourine duet. Their hands, instruments and clothing use paint from the
-supplied reproduction. An ImageGen extension carries the room beyond the frame.
+and tambourine duet. The seated player lifts her tambourine from the rug on
+the opening phrase. She supports its lower rim with one hand and alternates
+skin strikes, rim taps and shakes. ImageGen supplied the raised playing pose,
+the fabric revealed by the lift and the room beyond the original frame.
 Choose **‹ Chess room** to return to the board.
 [Supplied reproduction via Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Osman_Hamdi_Bey_-_Two_Musician_Girls_-_Google_Art_Project.jpg) · [Performance preview](media/two-musician-girls.mp4).
 

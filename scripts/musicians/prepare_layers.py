@@ -1,4 +1,4 @@
-"""Trace the three articulated details and restore the paint underneath them."""
+"""Trace the articulated tanbur hands and restore the paint underneath them."""
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
@@ -118,28 +118,6 @@ class Portrait:
         under_neck = mix(background, sleeve, soft_band(sleeve_edge.reshape(SIZE[::-1]) - x, 5))
         return mix(under_neck, neck, neck_weight)
 
-    def restore_drum(self):
-        x, y = self.x, self.y
-        # Draw fabric from the existing folds on each side of the instrument.
-        # Squeeze the sample interval towards the center to preserve the surface
-        # under each exposed edge during rotation.
-        left_limit = np.interp(y.flatten(),
-                               [770, 790, 807, 829, 840, 853, 878, 909, 924, 940],
-                               [292, 279, 271, 238, 235, 239, 243, 242, 251, 276])
-        right_limit = np.interp(y.flatten(),
-                                [770, 784, 815, 844, 863, 878, 911, 936, 947],
-                                [358, 376, 375, 390, 384, 373, 364, 356, 351])
-        left_limit = left_limit.reshape(SIZE[::-1])
-        right_limit = right_limit.reshape(SIZE[::-1])
-        left = self.sample(left_limit - 1.5 - np.abs(x - left_limit) * 0.57, y - 2)
-        right = self.sample(right_limit + 1.5 + np.abs(x - right_limit) * 0.67, y)
-        # The motion can expose narrow strips of the robe, blue skirt, and rug.
-        dress_seam = 367 - (y - 781) * 0.48
-        fabrics = mix(left, right, soft_band(x - dress_seam, 5.5))
-        rug = self.sample(378 + (x - 275) * 0.72, np.clip(949 + (y - 930) * 0.34, 949, 956))
-        hem = 915.6 + np.clip(x - 241, 0, 85) * 0.36
-        return mix(fabrics, rug, soft_band(y - hem, 6))
-
 
 def build_layers(image):
     portrait = Portrait(image)
@@ -148,16 +126,13 @@ def build_layers(image):
     for name, contour, restore in (
         ("pick", (PICK,), portrait.restore_pick),
         ("fret", (FRET, THUMB), portrait.restore_fret),
-        ("drum", (DRUM,), portrait.restore_drum),
     ):
         mask = trace(*contour)
         # Taper onto the stationary arm or sleeve at each attachment.
         if name == "pick":
             fade = (portrait.x - 115) / 9
-        elif name == "fret":
-            fade = np.minimum((portrait.x - 436) / 10, (423 - portrait.y) / 21)
         else:
-            fade = np.maximum((375 - portrait.x) / 7, (portrait.y - 813) / 10)
+            fade = np.minimum((portrait.x - 436) / 10, (423 - portrait.y) / 21)
         fade = np.clip(fade, 0, 1)
         # Restore the matte pixels immediately outside each moving silhouette.
         removal = np.asarray(mask.filter(ImageFilter.MaxFilter(3)), dtype=np.float32)

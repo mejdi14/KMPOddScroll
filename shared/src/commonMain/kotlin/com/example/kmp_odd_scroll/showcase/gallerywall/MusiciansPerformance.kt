@@ -4,15 +4,11 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.center
-import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.ImageShader
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.TileMode
-import androidx.compose.ui.graphics.VertexMode
-import androidx.compose.ui.graphics.Vertices
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.drawscope.withTransform
@@ -20,25 +16,24 @@ import com.example.kmp_odd_scroll.showcase.internal.lerp
 import com.example.kmp_odd_scroll.showcase.internal.smoothstep
 import kotlin.math.PI
 import kotlin.math.abs
-import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.sin
 
 internal val musiciansCanvas = Size(768f, 1120f)
 
-private data class Note(val ms: Int, val pitch: Int, val strength: Float)
+internal data class MusicNote(val ms: Int, val pitch: Int, val strength: Float)
 
 /** Pose at the sound head. Each stroke winds up before contact and settles after it. */
 private class Duet(score: String) {
     private val duration: Int
-    private val parts = List(2) { mutableListOf<Note>() }
+    private val parts = List(2) { mutableListOf<MusicNote>() }
 
     init {
         val lines = score.trim().lines()
         duration = lines.first().toInt()
         for (line in lines.drop(1)) {
             val (ms, part, pitch, strength) = line.split(' ').map(String::toInt)
-            parts[part] += Note(ms, pitch, strength / 100f)
+            parts[part] += MusicNote(ms, pitch, strength / 100f)
         }
     }
 
@@ -46,10 +41,7 @@ private class Duet(score: String) {
     var fret = 0f
     var press = 0f
     var finger = 0
-    var drum = 0f
-    var jingle = 0f
-    var lift = 0f
-    var reach = 0f
+    val beat = TambourineBeat()
     var standingLean = 0f
     var sittingLean = 0f
     var standingNod = 0f
@@ -76,51 +68,30 @@ private class Duet(score: String) {
                 finger = note.pitch % 3
                 press = (1f - smoothstep(12f, 120f, age)) * note.strength * motion
             } else {
-                val shake = note.pitch == 2
-                val ring = sin(age * if (shake) .057f else .029f)
-                val rebound = note.strength * ring * exp(-age / if (shake) 116f else 84f)
-                val prepare = next.strength * sin(PI.toFloat() * (remaining / 105f).coerceAtMost(1f))
-                jingle = note.strength * sin(age * .074f) * exp(-age / 95f) * motion
-                drum = (.15f * rebound - .040f * prepare) * motion
-                lift = (-5.6f * prepare - 2.1f * abs(rebound)) * motion
-                reach = (3.4f * rebound - 1.8f * prepare) * motion
+                beat.update(note, next, age, remaining)
             }
         }
         // Whole cycles of breathing and phrasing keep the last bar joined to the first.
         val phase = (2 * PI * ms / duration).toFloat()
         breath = sin(phase * 4f + .35f) * motion
         standingLean = (.008f * sin(phase * 3f) + .003f * sin(phase * 8f)) * motion
-        sittingLean = (.014f * sin(phase * 3f + .9f) - .005f * sin(phase * 8f)) * motion
+        sittingLean = (.014f * sin(phase * 3f + .9f) - .005f * sin(phase * 8f) + .009f * beat.recoil) * motion
         standingNod = (.019f * sin(phase * 2f) + .009f * sin(phase * 8f - .25f)) * motion
         sittingNod = (.024f * sin(phase * 4f + .7f) + .011f * sin(phase * 8f)) * motion
     }
 }
 
-private enum class Part { FIGURES, PICK, FRET, DRUM }
-
-private val bells = listOf(
-    Offset(309f, 786f), Offset(254f, 838f), Offset(370f, 848f),
-    Offset(258f, 908f), Offset(337f, 930f),
-)
+private enum class Part { FIGURES, PICK, FRET }
 
 /** Skin weights in the coordinates of the original scan, computed once at load time. */
-private class Joint(val x: Float, val y: Float, part: Part) {
-    private val sitting = part == Part.DRUM || (y > 565f && x > 408f)
+private class Joint(val x: Float, val y: Float) {
+    private val sitting = y > 565f && x > 408f
     private val upper = if (sitting) 1f - smoothstep(774f, 854f, y) else 1f - smoothstep(571f, 697f, y)
     private val head = if (sitting) {
         (1f - smoothstep(652f, 688f, y)) * smoothstep(394f, 417f, x)
     } else {
         (1f - smoothstep(355f, 390f, y)) * (1f - smoothstep(292f, 318f, x))
     }
-    private val arm = if (sitting) {
-        (1f - smoothstep(375f, 470f, x)) * (1f - smoothstep(18f, 68f, abs(y - 793f)))
-    } else 0f
-
-    // The brass discs have a little play in the rim after the grip changes direction.
-    val brass = if (part == Part.DRUM) {
-        bells.maxOf { 1f - smoothstep(2f, 15f, (it - Offset(x, y)).getDistance()) }
-    } else 0f
-
     fun displacement(pose: Duet, walk: Float): Offset {
         val angle = (if (sitting) pose.sittingLean else pose.standingLean) * upper
         val nod = (if (sitting) pose.sittingNod else pose.standingNod) * head
@@ -131,9 +102,9 @@ private class Joint(val x: Float, val y: Float, part: Part) {
         // A short forward step separates the upper silhouettes from the still latticework.
         val depth = walk * upper * if (sitting) .010f else .007f
         return Offset(
-            (hipY - y) * angle + (neckY - y) * nod + (x - 384f) * depth + arm * pose.reach,
+            (hipY - y) * angle + (neckY - y) * nod + (x - 384f) * depth,
             (x - hipX) * angle + (x - neckX) * nod + (y - hipY) * depth +
-                (if (sitting) .75f else -1.1f) * pose.breath * upper + arm * pose.lift,
+                (if (sitting) .75f else -1.1f) * pose.breath * upper,
         )
     }
 }
@@ -142,33 +113,11 @@ private class Joint(val x: Float, val y: Float, part: Part) {
 private class PaintedPart(
     image: ImageBitmap, private val part: Part, left: Int, top: Int, spacing: Int,
 ) {
-    private val cols = (image.width + spacing - 1) / spacing
-    private val rows = (image.height + spacing - 1) / spacing
-    private val uv = List((cols + 1) * (rows + 1)) { i ->
-        Offset((i % (cols + 1)) * image.width.toFloat() / cols, (i / (cols + 1)) * image.height.toFloat() / rows)
-    }
-    private val joints = uv.map { Joint(left + it.x, top + it.y, part) }
-    private val grip = Joint(369f, 789f, Part.DRUM)
-    private val vertices = Vertices(VertexMode.Triangles, uv, uv, List(uv.size) { Color.White }, buildList {
-        repeat(rows) { row ->
-            repeat(cols) { col ->
-                val a = row * (cols + 1) + col
-                val b = a + cols + 1
-                add(a); add(a + 1); add(b + 1)
-                add(a); add(b + 1); add(b)
-            }
-        }
-    })
-    private val paint = Paint().apply {
-        filterQuality = FilterQuality.Medium
-        shader = ImageShader(image)
-    }
+    private val mesh = PaintedMesh(image, left, top, spacing)
+    private val joints = mesh.points.map { Joint(it.x, it.y) }
 
     fun draw(scope: DrawScope, pose: Duet, walk: Float) {
-        val pivotShift = grip.displacement(pose, walk)
-        val sinDrum = sin(pose.drum)
-        val cosDrum = cos(pose.drum) - 1f
-        for (i in joints.indices) {
+        mesh.draw(scope) { i, point ->
             val joint = joints[i]
             val x = joint.x
             val y = joint.y
@@ -189,40 +138,30 @@ private class PaintedPart(
                     val slide = pose.fret * free
                     delta += Offset(slide, -.544f * slide + 2.2f * pose.press * tip)
                 }
-                Part.DRUM -> {
-                    val dx = x - 346f
-                    val dy = y - 787f
-                    val free = 1f - smoothstep(353f, 376f, x) * (1f - smoothstep(801f, 823f, y))
-                    delta = pivotShift + Offset(
-                        cosDrum * dx - sinDrum * dy,
-                        sinDrum * dx + cosDrum * dy + 1.8f * joint.brass * pose.jingle,
-                    ) * free
-                }
             }
-            vertices.positions[2 * i] = x + delta.x
-            vertices.positions[2 * i + 1] = y + delta.y
+            point + delta
         }
-        scope.drawIntoCanvas { it.drawVertices(vertices, BlendMode.Modulate, paint) }
     }
 }
 
 internal class MusiciansPerformance(
     room: ImageBitmap, figures: ImageBitmap, pick: ImageBitmap, fret: ImageBitmap,
-    drum: ImageBitmap, score: String,
+    private val tambourine: TambourinePlayer, score: String,
 ) {
     private val pose = Duet(score)
     private val parts = listOf(
         PaintedPart(figures, Part.FIGURES, 80, 248, 13),
         PaintedPart(pick, Part.PICK, 116, 495, 5),
         PaintedPart(fret, Part.FRET, 437, 328, 5),
-        PaintedPart(drum, Part.DRUM, 234, 769, 7),
     )
+    private val nearShoulder = Joint(479f, 701f)
+    private val farShoulder = Joint(430f, 693f)
     private val backdrop = Paint().apply {
         filterQuality = FilterQuality.Medium
         shader = ImageShader(room, TileMode.Mirror, TileMode.Mirror)
     }
 
-    fun draw(scope: DrawScope, aperture: Rect, walk: Float, seconds: Double) = with(scope) {
+    fun draw(scope: DrawScope, aperture: Rect, walk: Float, seconds: Double, entrySeconds: Float) = with(scope) {
         val scale = lerp(aperture.width / musiciansCanvas.width, minOf(size.height / 925f, size.width / 607f), walk)
         val center = Offset(lerp(384f, 367f, walk), lerp(560f, 606f, walk))
         val half = size.center / scale
@@ -237,6 +176,10 @@ internal class MusiciansPerformance(
                 drawIntoCanvas { it.drawRect(Rect(origin - half, origin + half), backdrop) }
             }
             parts.forEach { it.draw(this, pose, walk) }
+            // The instrument stays in her hands when the score loops. On exit it returns
+            // to the painted pose before the portal closes around the original portrait.
+            val rise = minOf(smoothstep(.84f, 2.11f, entrySeconds), smoothstep(0f, .94f, walk))
+            tambourine.draw(this, rise, pose.beat, nearShoulder.displacement(pose, walk), farShoulder.displacement(pose, walk))
         }
     }
 }

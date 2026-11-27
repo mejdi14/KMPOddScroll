@@ -1,7 +1,7 @@
 """Separate the two upper bodies from the registered, retouched 768 × 1120 plate.
 
-The clean plate and foreground share painting coordinates, including the hands
-and drum restored by prepare_layers.py.
+The clean plate and foreground share painting coordinates with the hand and
+instrument layers.
 """
 
 import cv2
@@ -25,10 +25,12 @@ STANDING = [
 KNEELING = [
     (416,605),(421,590),(434,577),(450,576),(450,567),(462,572),(473,576),
     (484,575),(485,582),(503,591),(511,609),(509,627),(500,637),(480,650),
-    (474,656),(487,666),(506,684),(519,704),(529,744),(537,791),(532,852),
-    (528,874),(353,875),(362,841),(365,810),(354,805),(344,805),(344,778),
-    (364,781),(381,779),(409,777),(436,778),(433,766),(425,759),(424,743),
-    (428,724),(431,704),(429,692),(435,678),(423,662),(407,655),(400,646),
+    (474,656),(484,666),(495,679),(501,696),(505,715),(503,735),
+    (499,753),(496,770),(502,786),(512,804),(522,822),(528,850),
+    (528,874),(329,875),(345,856),(354,847),(368,839),(385,832),
+    (403,823),(415,813),(421,800),(427,777),(420,751),(414,737),
+    (416,722),(421,706),
+    (427,691),(432,679),(423,662),(407,655),(400,646),
     (402,634),(400,627),(405,620),(398,618),(401,611),
 ]
 
@@ -50,7 +52,7 @@ def silhouette(rgb, contour, fade_at):
 def separate(original, base):
     rgb = np.asarray(original)
     paint = np.asarray(base)
-    alpha = np.maximum(silhouette(rgb, STANDING, 712), silhouette(rgb, KNEELING, 867))
+    alpha = np.maximum(silhouette(rgb, STANDING, 712), silhouette(paint, KNEELING, 867))
     # The dark tuning pegs and the neck share the value of the tiles behind them.
     shaft = np.zeros(alpha.shape, np.uint8)
     neck = [(498,338),(563,303),(570,297),(570,292),(574,294),(575,299),

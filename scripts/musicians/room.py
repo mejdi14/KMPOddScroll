@@ -2,7 +2,8 @@
 
 Requires Pillow, NumPy and OpenCV. The portrait is always 768 by 1120 pixels,
 with its top left at (727, 39) in the 2224 by 1254 room. To rebuild the art,
-run room.py with the Commons reproduction and the adjacent room-study.webp.
+run room.py with the Commons reproduction and room-study.webp. Keep the
+tambourine studies next to the script.
 Run render_duet.py to rebuild the score and audio.
 
 The built-in ImageGen edit used a 2048 × 1152 guide with the reproduction
@@ -21,6 +22,47 @@ original. Keep added details quiet, no additional people, shoes, instruments,
 furniture in front of the figures, frames, text or border. Fill the entire
 wide canvas. Keep exactly this 16:9 composition with the original portrait
 occupying the central 34.6% of width and 89.6% of height.
+
+The tambourine edits used a detail of the reproduction spanning (154, 516)
+to (622, 976) in portrait coordinates, enlarged to 936 × 920. The two
+ImageGen prompts were:
+
+Make a precisely registered action keyframe of this exact crop of Osman Hamdi
+Bey’s oil painting. Keep original image framing, unchanged camera, identical
+faces, head, torso, seated knees, garment patterns, carpet, architecture,
+standing figure and tanbur. Change ONLY the kneeling woman's two arms and her
+tambourine. She has lifted the SAME black-rimmed tambourine clear off the floor
+and is actively playing it at CHEST HEIGHT. Place its center to the LEFT OF her
+chest, approximately 38 percent across the canvas and 41 percent down, upper
+rim near her chin, lower rim near waist; entire tambourine held aloft with clear
+open space down to the rug. Show its familiar pale matte gray skin face turned
+towards us, dark wooden oval rim and five brass jingle pairs at the edges;
+preserve the original size. Her far LEFT hand supports the LOWER edge firmly
+from below, thumb and fingers wrapped around the wooden frame. Her near RIGHT
+arm in its turquoise-gold sleeve bends naturally at the elbow and brings an
+open right hand diagonally across the drum face, fingers together and gently
+arched, poised to slap the upper right quarter of the membrane, wrist well
+clear of the frame. BOTH forearms and both distinct hands must be visible and
+anatomically plausible. Her face still looks upward to the other musician.
+Paint the newly uncovered brocade hem, blue skirt folds and carpet where the
+instrument used to sit. Match the aged, fine, precise brushwork, the original
+complexion, and the original subdued indoor light. Preserve image edges, scale
+and original composition precisely. Single completed painting, same square crop,
+no border, lettering or panels.
+
+An animation clean plate for this EXACT square crop. Remove the complete
+tambourine, rim, jingles, both musician's hands, and BOTH outstretched sleeved
+arms. Reconstruct what was BEHIND those elements: original gold brocade on the
+standing musician's skirt, cream paneled stone and niche, and front of seated
+woman's fitted Ottoman turquoise and gold bodice from shoulder to waist. The
+seated woman has her arms fully hidden behind her back; show just the silhouette
+of her shoulder, her blue vest and ornaments in this part of the clean plate.
+No hands or fingers, forearms or drum are visible anywhere on the seated woman.
+Preserve all original painted faces, hair, clothes, lighting, position, knee,
+carpet, stone, head angle, standing musician. Keep EXACT crop, scale, pose of
+body and perspective. Perfect match to source painting style, colours and grain.
+This will be visible only in narrow gaps between animated limbs so keep the
+underlying patterns continuous.
 """
 
 import argparse
@@ -32,6 +74,8 @@ from PIL import Image
 
 from figures import separate
 from prepare_layers import build_layers
+from tambourine_layers import build_tambourine_layers
+from tambourine_plate import STUDIES, build_rest_layers, register_study, restore_tambourine_plate
 
 
 PORTRAIT_SIZE = (768, 1120)
@@ -102,15 +146,20 @@ def main():
 
     original = Image.open(args.original).convert("RGB").resize(PORTRAIT_SIZE, Image.Resampling.LANCZOS)
     retouched, hands = build_layers(original)
-    interior, figures = separate(original, retouched)
+    raised = register_study(original, Image.open(STUDIES / "tambourine-study.webp"))
+    clean = register_study(original, Image.open(STUDIES / "tambourine-clean-study.webp"))
+    plate = restore_tambourine_plate(original, retouched, clean, raised)
+    interior, figures = separate(original, plate)
     outpaint = Image.open(args.outpaint).convert("RGB")
     room = join(register(np.asarray(original), np.asarray(outpaint)), np.asarray(original), np.asarray(interior))
 
     args.output.mkdir(parents=True, exist_ok=True)
     original.save(args.output / "musicians_portrait.webp", quality=94, method=6)
     figures.save(args.output / "musicians_figures.webp", quality=96, method=6)
-    for name, (_, sprite) in hands.items():
+    for name, (_, sprite) in (hands | build_rest_layers(original)).items():
         sprite.save(args.output / f"musicians_{name}.png", optimize=True)
+    for name, (_, sprite) in build_tambourine_layers(raised).items():
+        sprite.save(args.output / f"musicians_{name}.webp", lossless=True)
     room.save(args.output / "musicians_room.webp", quality=94, method=6)
 
 
