@@ -26,6 +26,7 @@ import com.example.kmp_odd_scroll.showcase.gallerywall.GalleryWallOrnament.Gadro
 import com.example.kmp_odd_scroll.showcase.gallerywall.GalleryWallOrnament.Shell
 import com.example.kmp_odd_scroll.showcase.gallerywall.GalleryWallScene
 import com.example.kmp_odd_scroll.showcase.gallerywall.GalleryWallScroll
+import com.example.kmp_odd_scroll.showcase.gallerywall.Hang
 import com.example.kmp_odd_scroll.showcase.gallerywall.rememberGalleryWallScrollState
 import kmpoddscroll.shared.generated.resources.Res
 import kmpoddscroll.shared.generated.resources.allDrawableResources
@@ -90,9 +91,13 @@ import org.jetbrains.compose.resources.getSystemResourceEnvironment
  */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-fun GalleryWallDemoScreen() {
+fun GalleryWallDemoScreen(startInsideStudio: Boolean = false) {
     val palette = LocalPalette.current
-    val state = rememberGalleryWallScrollState()
+    val state = rememberGalleryWallScrollState(walkIn = !startInsideStudio)
+    val frame = remember { gilt(YELLOW_GOLD, Shell) }
+    var startingAt by remember {
+        mutableStateOf(if (startInsideStudio) museum.indices.first { museum[it].name == VERMEER } else null)
+    }
     BackHandler(enabled = state.looking) {
         if (state.inspected && !state.inside) state.uninspect() else state.leave()
     }
@@ -103,12 +108,16 @@ fun GalleryWallDemoScreen() {
     val baseItems = remember(pictures) {
         pictures?.let { images -> museum.map { it.hang(images) } }
     }
-    // Wait for the walk to finish before starting detail work on the web's UI thread.
-    val selected = if (state.looking && state.arrived) state.subject.mod(museum.size) else null
+    // The studio launch needs its scene immediately. Other visits load details after the walk.
+    val selected = startingAt ?: if (state.looking && state.arrived) state.subject.mod(museum.size) else null
     var loaded by remember { mutableStateOf<Pair<Int, GalleryWallItem>?>(null) }
     LaunchedEffect(baseItems, selected) {
         if (baseItems != null && selected != null && selected != loaded?.first) {
             loaded = selected to museum[selected].loadDetails(baseItems[selected])
+            if (startingAt != null) {
+                state.startInside(selected, Hang(baseItems, frame))
+                startingAt = null
+            }
         }
     }
     // Keep the last study through the walk back and an immediate revisit.
@@ -127,15 +136,15 @@ fun GalleryWallDemoScreen() {
                 modifier = Modifier.fillMaxSize(),
                 background = palette.page,
                 contentColor = palette.ink,
-                frame = gilt(YELLOW_GOLD, Shell),
-                stepInsideLabel = if (selected?.let(museum::get)?.name == "museum_vermeer") "Step inside" else null,
+                frame = frame,
+                stepInsideLabel = if (selected?.let(museum::get)?.name == VERMEER) "Step inside" else null,
                 state = state,
                 detailsReady = selected != null && selected == loaded?.first,
                 onWallReady = { drawn = true },
             )
         }
         DemoLoader(
-            done = drawn,
+            done = drawn && startingAt == null,
             progress = 0.9f * wall.read / wallPictureNames.size,
             paper = palette.page,
             ink = palette.ink,
@@ -186,7 +195,7 @@ private fun rememberWallPictures(): WallPictures {
 
 @OptIn(ExperimentalResourceApi::class)
 private suspend fun MuseumPainting.loadDetails(item: GalleryWallItem): GalleryWallItem = coroutineScope {
-    val chess = name == "museum_vermeer"
+    val chess = name == VERMEER
     val roomNames = listOf("surfaces", "walls", "props", "game", "board").map { "museum_chess_room_$it" }
     val names = listOf("${name}_depth") + layers.map { "${name}_$it" } +
         if (chess) listOf("museum_chess_plate", "museum_chess_pieces") + roomNames else emptyList()
@@ -252,6 +261,8 @@ private fun wood(color: Color, ornament: GalleryWallOrnament, width: Float = 0.1
     ornament = ornament,
 )
 
+private const val VERMEER = "museum_vermeer"
+
 // Scene layers follow the texture indices in each painting's geometry file.
 private val museum = listOf(
     MuseumPainting("museum_sunflowers", "Sunflowers", "Vincent van Gogh", "1888–1889", "Oil on canvas",
@@ -308,7 +319,7 @@ private val museum = listOf(
     MuseumPainting("museum_seashore", "Strolling along the Seashore", "Joaquín Sorolla", "1909", "Oil on canvas",
         gilt(YELLOW_GOLD, Classical, width = 0.075f), Res.drawable.museum_seashore_subjects,
     ),
-    MuseumPainting("museum_vermeer", "The Art of Painting", "Johannes Vermeer", "c. 1666–1668", "Oil on canvas",
+    MuseumPainting(VERMEER, "The Art of Painting", "Johannes Vermeer", "c. 1666–1668", "Oil on canvas",
         gilt(ANTIQUE_GOLD, Shell), Res.drawable.museum_vermeer_subjects,
         hasBack = true,
         layers = listOf("front", "walls", "surfaces", "figures", "studio"),

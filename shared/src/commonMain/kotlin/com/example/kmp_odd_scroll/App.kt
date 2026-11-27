@@ -39,10 +39,12 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.kmp_odd_scroll.demos.GalleryWallDemoScreen
 import com.example.kmp_odd_scroll.home.HomeScreen
 
 internal const val HOME_TITLE = "Odd Scroll"
 private const val HOME_ROUTE = "home"
+private const val STUDIO_ROUTE = "vermeer_studio"
 
 @Composable
 fun App() {
@@ -60,9 +62,10 @@ fun App() {
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 private fun CatalogLayout(split: Boolean, dark: Boolean, onToggleTheme: () -> Unit) {
-    var route by rememberSaveable { mutableStateOf<String?>(null) }
-    val demo = scrollDemos.find { it.route == route } ?: if (split) scrollDemos.first() else null
-    if (split && demo != null && route != demo.route) {
+    var route by rememberSaveable { mutableStateOf<String?>(STUDIO_ROUTE) }
+    val catalogRoute = if (route == STUDIO_ROUTE) GALLERY_WALL_ROUTE else route
+    val demo = scrollDemos.find { it.route == catalogRoute } ?: if (split) scrollDemos.first() else null
+    if (split && demo != null && catalogRoute != demo.route) {
         // The initial wide selection follows the user into a narrower window.
         SideEffect { route = demo.route }
     }
@@ -103,7 +106,9 @@ private fun CatalogLayout(split: Boolean, dark: Boolean, onToggleTheme: () -> Un
             }
             if (demo != null) {
                 DemoPane(Modifier.weight(1f).fillMaxHeight()) {
-                    screens.SaveableStateProvider(demo.route) { demo.screen() }
+                    screens.SaveableStateProvider(route ?: demo.route) {
+                        if (route == STUDIO_ROUTE) GalleryWallDemoScreen(startInsideStudio = true) else demo.screen()
+                    }
                     if (split) {
                         PageCurtain(curtain)
                     } else if (platformFamily != PlatformFamily.Mobile) {

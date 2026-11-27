@@ -257,6 +257,32 @@ class GalleryWallScrollState internal constructor(walkIn: Boolean = true) {
     /** The painting the walk is towards, or would be: the one in the middle until it starts. */
     internal val subject: Int get() = if (looking || walk > 0f) visited else centred
 
+    /** Start at the end of the usual walk so backing out follows the same route. */
+    internal fun startInside(index: Int, hang: Hang) {
+        visited = index
+        centred = index
+        position = hang.centre(index)
+        target = position
+        entry = 1f
+        walk = 1f
+        looking = true
+        arrived = true
+        canLook = false
+        resting = false
+        if (supportsHardwareMeshes) {
+            inspected = true
+            apart = 1f
+            lift = 1f
+            entryWave = ENTRY_WAVES
+            inside = true
+            stepping = true
+            stepIn = 1f
+            route = 1f
+            routeTo = 1f
+        }
+        tick++
+    }
+
     /** Slides painting [index] to the middle. Unwrapped, so it can go either way round. */
     fun scrollTo(index: Int) {
         val hang = hang ?: return

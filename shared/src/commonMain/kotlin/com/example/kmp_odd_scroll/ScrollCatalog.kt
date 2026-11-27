@@ -32,6 +32,8 @@ data class ScrollDemo(
     val screen: @Composable () -> Unit,
 )
 
+internal const val GALLERY_WALL_ROUTE = "gallery_wall"
+
 private val allScrollDemos: List<ScrollDemo> = listOf(
     ScrollDemo(
         route = "infinite_spiral",
@@ -100,7 +102,7 @@ private val allScrollDemos: List<ScrollDemo> = listOf(
         screen = { CdRackDemoScreen() },
     ),
     ScrollDemo(
-        route = "gallery_wall",
+        route = GALLERY_WALL_ROUTE,
         category = "Architectural",
         title = "Gallery Wall",
         subtitle = "Paintings hung round the inside of a room, sliding along its walls past you",

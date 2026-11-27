@@ -476,7 +476,7 @@ fun GalleryWallScroll(
     val gridVisible by remember(state) { derivedStateOf { state.inspected || state.lift > 0f } }
     val hasInspectionEffect = remember(painting.image) { mutableStateOf(false) }
     // Measuring the full image can occupy the web render thread.
-    val analysis = if (state.looking && state.arrived && detailsReady) key(
+    val analysis = if (state.looking && state.arrived && !state.inside && detailsReady) key(
         painting.image, painting.depth, painting.inspectionMask, painting.inspectionMaskResource,
     ) {
         produceState<PaintingAnalysis?>(null) { value = inspectionCache.get(painting) }.value
