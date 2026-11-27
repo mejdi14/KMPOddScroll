@@ -68,7 +68,8 @@ import kotlin.math.tan
  * round) and the tilt down and up, in degrees; the route's point count and its
  * points; then the layer count and for each its kind (0 sky directions, 1
  * solid, 2 card, 3 water, 4 the painting laid over solid ground, giving way
- * by each vertex's weight as the walk goes in), its index into [textures], its
+ * by each vertex's weight as the walk goes in, 5 the musicians artwork's
+ * four-corner marker), its index into [textures], its
  * vertex and index counts, the positions (x, y, z with y up and -z ahead), the
  * texture coordinates in texture pixels, a weight per vertex and the triangle
  * indices, padded to four bytes.
@@ -79,6 +80,7 @@ class GalleryWallScene(
     chessPlate: ImageBitmap? = null,
     chessPieces: ImageBitmap? = null,
     internal val chessRoom: GalleryWallScene? = null,
+    internal val musiciansPortrait: ImageBitmap? = null,
 ) {
     internal val hFov: Float
     internal val tilt: Float
@@ -150,6 +152,7 @@ internal class SceneLayer(
 private const val SKY = 0
 private const val SOLID = 1
 private const val WATER = 3
+private const val MUSICIANS_FRAME = 5
 
 // The final surface in the Vermeer wall batch is the frame face, from _chess_frame in walls.py.
 private const val VERMEER_WALL_TEXTURE = 1
@@ -205,12 +208,21 @@ internal class EnterPainting {
     private var revisedChessImage: ImageBitmap? = null
     private val chessFrameQuad = FloatArray(8)
     private val chessFrameTransform = Matrix()
+    private val musiciansFrameQuad = FloatArray(8)
+    private val musiciansFrameTransform = Matrix()
 
     /** Frame corners from the last draw in image order, clockwise from the top left. */
     var chessFrame: List<Offset>? = null
         private set
 
     var chessFrameVisible by mutableStateOf(false)
+        private set
+
+    /** Artwork corners from the last draw, clockwise from the top left. */
+    var musiciansFrame: List<Offset>? = null
+        private set
+
+    var musiciansFrameVisible by mutableStateOf(false)
         private set
 
     /** The focal length the scene was last drawn with, in pixels, so a drag turns it pixel for pixel. */
@@ -230,6 +242,8 @@ internal class EnterPainting {
         if (scene === forScene) return
         chessFrame = null
         chessFrameVisible = false
+        musiciansFrame = null
+        musiciansFrameVisible = false
         revisedChessPosition = null
         revisedChessImage = null
         forScene = scene
@@ -280,6 +294,10 @@ internal class EnterPainting {
     fun boardCorners(): List<Offset>? {
         val marker = meshes.lastOrNull() ?: return null
         if (marker.z.size != 4 || marker.layer.indices.isNotEmpty()) return null
+        return markerCorners(marker)
+    }
+
+    private fun markerCorners(marker: Mesh): List<Offset>? {
         val tl = screenCorner(marker, 0) ?: return null
         val tr = screenCorner(marker, 1) ?: return null
         val br = screenCorner(marker, 3) ?: return null
@@ -309,6 +327,7 @@ internal class EnterPainting {
         chessPosition: ChessPosition?,
     ) {
         chessFrame = null
+        musiciansFrame = null
         val e = progress.clamped(0f, 1f)
         val reveal = smoothstep(REVEAL_FROM, REVEAL_TO, e)
         // Nothing moves until the painting has given way to the scene.
@@ -324,17 +343,24 @@ internal class EnterPainting {
 
         // In a nested room the outer painting has already supplied the entry frame.
         val through = image == null || frame(scene, left, top, right, bottom, cx, cy, focal)
-        val canEnterChess = through && reveal == 1f
+        val canEnterFrame = through && reveal == 1f
         val layers: DrawScope.() -> Unit = {
             for (mesh in meshes) {
                 val layer = mesh.layer
                 if (layer.kind == WATER && water <= 0.001f) continue
                 project(mesh, focal, cx, cy, water, walked, time)
+                if (layer.kind == MUSICIANS_FRAME && scene.musiciansPortrait != null) {
+                    val corners = markerCorners(mesh)
+                    if (corners != null && cross(corners[0], corners[1], corners[3]) > 0f) {
+                        drawMusiciansFrame(scene.musiciansPortrait, corners)
+                        if (canEnterFrame) musiciansFrame = corners
+                    }
+                }
                 if (layer.indices.isEmpty()) continue
                 drawIntoCanvas { it.drawVertices(mesh.vertices, BlendMode.Modulate, mesh.paint) }
-                if (layer === scene.chessFrameLayer && (canEnterChess || chessPosition != null)) {
+                if (layer === scene.chessFrameLayer && (canEnterFrame || chessPosition != null)) {
                     val corners = chessFrameCorners(mesh)
-                    if (canEnterChess) chessFrame = corners
+                    if (canEnterFrame) chessFrame = corners
                     val picture = scene.chessPicture
                     if (corners != null && picture != null && chessPosition != null) {
                         drawRevisedChessFrame(picture, chessPosition, corners)
@@ -356,17 +382,30 @@ internal class EnterPainting {
         }
         // Seen through the frame until the eye has gone through it.
         if (through) scope.layers() else scope.clipPath(outline, block = layers)
-        chessFrameVisible = chessFrame?.let { corners ->
-            // The projected center is the intersection of the diagonals.
-            val a = corners[0]
-            val b = corners[2]
-            val c = corners[1]
-            val d = corners[3]
-            val along = cross(c, d, a) / (cross(c, d, a) - cross(c, d, b))
-            val x = lerp(a.x, b.x, along)
-            val y = lerp(a.y, b.y, along)
-            x >= 0f && x < scope.size.width && y >= 0f && y < scope.size.height
-        } ?: false
+        chessFrameVisible = frameCenterVisible(chessFrame, scope.size)
+        musiciansFrameVisible = frameCenterVisible(musiciansFrame, scope.size)
+    }
+
+    private fun frameCenterVisible(corners: List<Offset>?, viewport: Size): Boolean {
+        if (corners == null) return false
+        // The projected center is the intersection of the diagonals.
+        val (topLeft, topRight, bottomRight, bottomLeft) = corners
+        val start = cross(topRight, bottomLeft, topLeft)
+        val along = start / (start - cross(topRight, bottomLeft, bottomRight))
+        val x = lerp(topLeft.x, bottomRight.x, along)
+        val y = lerp(topLeft.y, bottomRight.y, along)
+        return x >= 0f && x < viewport.width && y >= 0f && y < viewport.height
+    }
+
+    private fun DrawScope.drawMusiciansFrame(image: ImageBitmap, corners: List<Offset>) {
+        for (i in corners.indices) {
+            musiciansFrameQuad[2 * i] = corners[i].x
+            musiciansFrameQuad[2 * i + 1] = corners[i].y
+        }
+        if (!quadMatrix(musiciansFrameQuad, image.width.toFloat(), image.height.toFloat(), musiciansFrameTransform)) return
+        withTransform({ transform(musiciansFrameTransform) }) {
+            drawImage(image, dstSize = IntSize(image.width, image.height), filterQuality = FilterQuality.Medium)
+        }
     }
 
     private fun DrawScope.drawRevisedChessFrame(
@@ -394,8 +433,12 @@ internal class EnterPainting {
         }
     }
 
-    fun hitChessFrame(position: Offset): List<Offset>? {
-        val corners = chessFrame ?: return null
+    fun hitChessFrame(position: Offset): List<Offset>? = hitFrame(chessFrame, position)
+
+    fun hitMusiciansFrame(position: Offset): List<Offset>? = hitFrame(musiciansFrame, position)
+
+    private fun hitFrame(corners: List<Offset>?, position: Offset): List<Offset>? {
+        if (corners == null) return null
         for (i in corners.indices) {
             val a = corners[i]
             val b = corners[(i + 1) % corners.size]

@@ -227,6 +227,13 @@ queen move on the puzzle line. Your position follows you back to the chess
 room and into the frame in the studio.
 [Oseana’s painting and puzzle notes](https://www.oseana.no/manedens-bilde-mat-i-tre-traek-av-hildur-nilsen-prahl/).
 
+On the right wall of the chess room, tap Osman Hamdi Bey’s *Two Musician Girls*
+to step inside. The view faces the musicians as they play an original tanbur
+and tambourine duet. Their hands, instruments and clothing use paint from the
+supplied reproduction. An ImageGen extension carries the room beyond the frame.
+Choose **‹ Chess room** to return to the board.
+[Supplied reproduction via Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Osman_Hamdi_Bey_-_Two_Musician_Girls_-_Google_Art_Project.jpg) · [Performance preview](media/two-musician-girls.mp4).
+
 On the door wall, a celestial globe
 stands on the linen chest and an elderly woman sits beside the peeking child.
 ImageGen supplied the imagined studio furnishings and the views beyond the

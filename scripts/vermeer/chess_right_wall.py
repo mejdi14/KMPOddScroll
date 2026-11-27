@@ -11,10 +11,12 @@ from build import mesh, sample, smooth, xyz
 STUDY_WIDTH, STUDY_HEIGHT = 750, 562
 CORNER_X, SKIRT_TOP, FLOOR_Y = 73, 423, 455
 SKIRT_HEIGHT = .19
+PICTURE_CENTER_X, PICTURE_CENTER_Y = 325, 238
+PICTURE_HEIGHT = 156
 
 
-def build_right_wall(study, corner, end_z, height, texture_path, corner_colors=None):
-    """Return texture-1 meshes, with the floor contact just above the room floor.
+def build_right_wall(study, corner, end_z, height, texture_path, picture_aspect, corner_colors=None):
+    """Return the textured right wall and the corners of the picture opening.
 
     Optionally match the plaster and skirting at the front corner with two RGB
     colors in `corner_colors`. Draw this layer over the room's floor.
@@ -45,6 +47,15 @@ def build_right_wall(study, corner, end_z, height, texture_path, corner_colors=N
         target = plaster * (1 - skirt) + skirting * skirt
         seam = (1 - smooth(CORNER_X, CORNER_X + 51, px)) * (1 - smooth(FLOOR_Y, FLOOR_Y + 3, py))
         paint += (target - paint) * seam[..., None]
+
+    half_w, half_h = PICTURE_HEIGHT * picture_aspect / 2, PICTURE_HEIGHT / 2
+    x0, x1 = PICTURE_CENTER_X - half_w, PICTURE_CENTER_X + half_w
+    y0, y1 = PICTURE_CENTER_Y - half_h, PICTURE_CENTER_Y + half_h
+    paint_frame(paint, px, py, x0, y0, x1, y1)
+    picture_x = wall_x - .002
+    picture_y = floor_y + height - np.array([y0, y0, y1, y1]) * scale
+    picture_z = start_z + (np.array([x0, x1, x0, x1]) - CORNER_X) * scale
+    opening = xyz(picture_x, picture_y, picture_z)
 
     # Trace the contact shadow and the slab's sloping edges. Away from the
     # hearth, blend just the floor pixels under the skirting.
@@ -96,4 +107,28 @@ def build_right_wall(study, corner, end_z, height, texture_path, corner_colors=N
     world_z = camera_z + (start_z + (x - CORNER_X) * scale - camera_z) * depth
     uv = np.stack((.5 + (size[0] - 1) * (x - CORNER_X) / (source_right - CORNER_X),
                    .5 + (size[1] - 1) * y / padded_height), axis=-1)
-    return [mesh(1, xyz(world_x, world_y, world_z), uv)]
+    return mesh(1, xyz(world_x, world_y, world_z), uv), opening
+
+
+def paint_frame(paint, x, y, x0, y0, x1, y1):
+    """Paint the bevels, wood grain and cast shadow surrounding the opening."""
+    depth = np.stack((x0 - x, y0 - y, x - x1, y - y1))
+    side = depth.argmax(axis=0)
+    rim = depth.max(axis=0)
+    shadow = np.maximum.reduce((x0 - x + 1.6, x - x1 - 1.6,
+                                y0 - y + 2.1, y - y1 - 2.1))
+    paint *= 1 - .44 * (1 - smooth(10, 16, shadow))[..., None]
+
+    # The light falls from the upper left. At each miter the grain runs
+    # along the corresponding side, while the beads follow the bevel.
+    along = np.where(side % 2 == 0, y, x)
+    grain = (np.sin(4.8 * rim + np.sin(.10 * along))
+             + .6 * np.sin(8.5 * rim + .02 * along)
+             + .3 * np.sin(.63 * along + rim)) * 2.4
+    bevel = np.interp(rim, [0, .7, 1.8, 3, 4.5, 6.8, 8.8, 9.6, 10.8, 11.5],
+                      [11, 33, 21, 9, 17, 24, 19, 29, 14, 0])
+    light = np.asarray([14, 20, -4, -8])[side]
+    wood = np.array([52, 32, 19]) + (light + bevel + grain)[..., None]
+    wood = np.where((rim >= 0)[..., None], wood, np.array([42, 29, 21]))
+    edge = 1 - smooth(10.9, 11.6, rim)
+    paint += (wood - paint) * edge[..., None]

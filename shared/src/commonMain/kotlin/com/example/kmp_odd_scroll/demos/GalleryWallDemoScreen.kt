@@ -198,7 +198,7 @@ private suspend fun MuseumPainting.loadDetails(item: GalleryWallItem): GalleryWa
     val chess = name == VERMEER
     val roomNames = listOf("surfaces", "right", "front", "players").map { "museum_chess_room_$it" }
     val names = listOf("${name}_depth") + layers.map { "${name}_$it" } +
-        if (chess) listOf("museum_chess_plate", "museum_chess_pieces") + roomNames else emptyList()
+        if (chess) listOf("museum_chess_plate", "museum_chess_pieces", "musicians_portrait") + roomNames else emptyList()
     val geometry = if (layers.isEmpty()) null else async { Res.readBytes("files/${name}_scene.bin") }
     val roomGeometry = if (chess) async { Res.readBytes("files/museum_chess_room.bin") } else null
     val bytes = readPictures(names)
@@ -212,7 +212,9 @@ private suspend fun MuseumPainting.loadDetails(item: GalleryWallItem): GalleryWa
                 layout, images.subList(1, 1 + layers.size),
                 chessPlate = if (chess) images[1 + layers.size] else null,
                 chessPieces = if (chess) images[2 + layers.size] else null,
-                chessRoom = roomGeometry?.await()?.let { GalleryWallScene(it, images.takeLast(roomNames.size)) },
+                chessRoom = roomGeometry?.await()?.let {
+                    GalleryWallScene(it, images.takeLast(roomNames.size), musiciansPortrait = images[3 + layers.size])
+                },
             )
         }
     }

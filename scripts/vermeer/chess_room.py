@@ -22,6 +22,8 @@ CX, HORIZON, FOCAL = 768, 322, 740
 EYE, HEIGHT = 1.53, 2.85
 FRONT, RIGHT, END_Z = -2.70, 2.76, 4.0
 ROUTE = [(0, EYE, 0), (0, EYE, -.14), (.012, EYE, -.29)]
+MUSICIANS_ASPECT = 2419 / 3527
+MUSICIANS_FRAME = 5
 
 # Outline of the group as a whole. Keeping the three intersecting silhouettes
 # and tabletop together preserves their original occlusion and brushwork.
@@ -225,16 +227,21 @@ def build():
     layers = surroundings(architecture, empty)
     corner_paint = [np.mean(study.crop(box), axis=(0,1))
                     for box in ((1505, 220, 1525, 640), (1505, 699, 1525, 735))]
-    right = build_right_wall(Image.open(ART / "chess-room-stove.webp"), (RIGHT,0,FRONT),
-                             END_Z, HEIGHT, DRAW / "museum_chess_room_right.webp", corner_paint)
-    # Draw the stove after the front wall at their shared corner.
-    layers += [walls] + right + [people]
+    right, opening = build_right_wall(
+        Image.open(ART / "chess-room-stove.webp"), (RIGHT, 0, FRONT), END_Z, HEIGHT,
+        DRAW / "museum_chess_room_right.webp", MUSICIANS_ASPECT, corner_paint,
+    )
+    # Draw the stove after the front wall at their shared corner. The picture
+    # hangs in front of that surface and behind the people.
+    musicians = dict(kind=MUSICIANS_FRAME, tex=1, pos=opening, uv=np.zeros((4, 2)),
+                     w=np.ones(4), idx=np.empty((0, 3), dtype=np.int16))
+    layers = texture_batches(layers + [walls, right]) + [musicians, people]
     x, y = np.array([(177,275),(378,275),(177,415),(378,415)]).T + ORIGIN[:,None]
     anchor = dict(kind=2, tex=3, pos=at_depth(x, y, board_depth(x, y)), uv=np.zeros((4,2)),
                   w=np.ones(4), idx=np.empty((0,3), dtype=np.int16))
     camera = dict(hFov=np.degrees(2*np.arctan(254/FOCAL)), tilt=0,
-                  yawMax=55, pitchDown=9, pitchUp=10)
-    save(RES / "files" / "museum_chess_room.bin", camera, ROUTE, texture_batches(layers) + [anchor])
+                  yawMax=75, pitchDown=9, pitchUp=10)
+    save(RES / "files" / "museum_chess_room.bin", camera, ROUTE, layers + [anchor])
 
 
 if __name__ == "__main__":

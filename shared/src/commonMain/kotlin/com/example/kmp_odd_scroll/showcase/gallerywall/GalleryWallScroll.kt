@@ -449,7 +449,7 @@ fun GalleryWallScroll(
     var chessEntry by remember(state) { mutableStateOf<List<Offset>?>(null) }
     val chessOpen = chessEntry != null
     val chessTravel = remember(chessEntry) { Animatable(0f) }
-    val chessProjection = remember(viewport) { ChessRoomEntry(viewport) }
+    val chessProjection = remember(viewport) { PaintingEntry.chess(viewport) }
     val originalChessPosition = remember(state) { ChessPosition.initial() }
     var chessPosition by remember(state) { mutableStateOf(originalChessPosition) }
     val revisedChessPosition by remember(state) {
@@ -620,7 +620,7 @@ fun GalleryWallScroll(
                 }
             }
             val entry = chessEntry
-            if (entry == null) drawStudio() else chessProjection.drawStudio(this, entry, chessTravel.value, drawStudio)
+            if (entry == null) drawStudio() else chessProjection.drawOuter(this, entry, chessTravel.value, drawStudio)
         }
 
         if (lookLabel != null) {
