@@ -14,7 +14,7 @@ To rebuild the bundled textures and geometry from the checked-in artwork, use Py
 python3 scripts/vermeer/build.py
 ```
 
-The chess close-up uses the supplied reproduction in `art/chess-players-original.jpg`.
+The playable chessboard uses the supplied reproduction in `art/chess-players-original.jpg`.
 The generator traces eight transparent pieces and fills the board behind them
 with paint sampled from nearby squares. Its output provides the texture under
 a lifted piece and the sprite atlas used for play.
@@ -23,12 +23,16 @@ a lifted piece and the sprite atlas used for play.
 python3 scripts/vermeer/chess_layers.py scripts/vermeer/art/chess-players-original.jpg
 ```
 
-The framed puzzle opens into a second PSC1 room. Four approved ImageGen studies
-in `art/chess-room-*.webp` supply the players and table, window, sideboard, and
-stove wall. The board samples a masked crop of the original reproduction so a
-move in the puzzle also changes the position visible from across the room.
-The final four vertices in the scene mark the corners of the playable grid
-for picking as the camera turns and walks.
+The framed puzzle opens into the corner shown in the reproduction. Its 508 × 604
+pixels sit at (514, 210) on the wider canvas. The foreground keeps the three
+players, cups and table together. An empty study fills the space immediately
+behind them, and the stove stands along the right wall. The camera can turn
+55° to the right and retrace its path to the original viewpoint.
+
+The last four vertices mark a rectangular patch of the tabletop in the original
+painting coordinates. The room uses the restored board underneath the live
+chessmen. Drawing, picking, dragging and hints all use that patch's projection
+as the camera moves closer. Rebuild the chess layers before baking the room.
 
 ```sh
 python3 scripts/vermeer/chess_room.py
@@ -38,6 +42,25 @@ python3 scripts/vermeer/chess_room.py
 
 <details>
 <summary>ImageGen prompts for the source artwork</summary>
+
+#### Chess corner
+
+The built-in ImageGen tool produced `art/chess-room-front.webp` and
+`art/chess-room-empty.webp`. For the first edit, the supplied 508 × 604
+reproduction was centered on a neutral 1536 × 1024 canvas. The room generator
+registers the original reproduction over the result.
+
+**Wide room**
+
+```text
+Outpainting edit, landscape 1536x1024. This is a masked canvas: the tan gray margin is empty. Fill ONLY that margin. The original 508×604 oil painting occupies x=514..1021 and y=210..813 (middle third width, middle 59% height). LOCK these pixels precisely in their original coordinates; do not scale the figures or change the camera. Completely fill the tan grey canvas edge to edge with the natural continuation of this painting. The TABLE IS IN THE WINDOW CORNER. At left, continue the original small-pane tall ivory sash window from the original visible right jamb across the left part of the margin along the receding left wall: plain slender wood glazing bars, lace valance at top, soft Norwegian garden rooftops, pale daylight, one coherent sill joined exactly to existing sill. At right continue the seated man’s dark coat, chair down to floor, realistic feet. Behind the group, quiet slate blue-grey plaster and baseboard, a complete proportionate simple blue-grey paneled interior door well right of the seated man with its own vertical jambs, lintel and threshold on the floor. Complete the brown tablecloth, trestle legs and worn honey brown boards below. Natural soft illumination from left. Match original finely observed 19th-century realist oil work, restrained cool grey, fine linen surface, flesh tones, quiet whites. No frame, border, vignetting, text or extra people. The original center and the extension are a single uninterrupted room viewed from ONE rectilinear perspective, all the way through its edges.
+```
+
+**Empty corner**
+
+```text
+Background restoration of edit target, preserve the EXACT same 1536x1024 landscape camera and framing. Remove the entire gathering of three men, their chairs, the table, cloth, board, cups, shoes, and their shadows. Fill only the holes with the plain unadorned blue-grey room plaster, the white window sill and reveal, the dark blue-grey painted baseboard across the back wall at y=742, and the uninterrupted honey oak plank floorboards up to the bottom edge. Preserve the exact large window including lace, every mullion and the outside view on the left, preserve the complete door on the right, perfect match to every unoccluded pixel. No furniture, no people. One uninterrupted quiet empty room, restrained same pigment same light same brushwork, not an interpretation.
+```
 
 #### Paper reverse
 

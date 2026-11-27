@@ -5,7 +5,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
@@ -17,7 +16,6 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.withTransform
-import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.util.lerp
@@ -128,18 +126,6 @@ private val cup = Path().apply {
     close()
 }
 
-/** The board atlas in chess_room.py begins at (177, 275) in the original.
- * Mask the restored paint first so a moved piece can stand beyond the original silhouettes. */
-internal fun DrawScope.drawRoomBoard(mask: ImageBitmap, picture: ScenePicture, men: List<PlacedChessman>) {
-    translate(-177f, -275f) { drawImage(picture.plate) }
-    drawImage(mask, blendMode = BlendMode.DstIn)
-    translate(-177f, -275f) {
-        clipPath(cup, ClipOp.Difference) {
-            for (man in men) man.draw(this, picture.pieces, man.foot)
-        }
-    }
-}
-
 private fun squarePath(square: Int): Path {
     val x = (square % 8).toFloat()
     val y = (square / 8).toFloat()
@@ -154,16 +140,15 @@ private fun squarePath(square: Int): Path {
 
 private val squareOutlines = List(64, ::squarePath)
 
-internal fun DrawScope.drawChessPaint(
-    picture: ScenePicture,
+internal fun DrawScope.drawChessPieces(
+    atlas: ImageBitmap,
     men: List<PlacedChessman>,
     selected: Int? = null,
     destinations: Set<Int> = emptySet(),
     dragFoot: Offset? = null,
     slide: PaintedSlide? = null,
     hintSquare: Int? = null,
-) {
-    drawImage(picture.plate, dstOffset = IntOffset.Zero, filterQuality = FilterQuality.Medium)
+) = clipPath(cup, ClipOp.Difference) {
     if (selected != null) {
         drawPath(squareOutlines[selected], Color(0xFFC5E5CB), style = Stroke(0.75f))
         for (square in destinations) {
@@ -173,14 +158,13 @@ internal fun DrawScope.drawChessPaint(
         }
     }
     if (slide != null) {
-        drawPaintedSlide(picture.pieces, slide)
+        drawPaintedSlide(atlas, slide)
     } else {
         for (man in men) {
-            if (man.square != selected || dragFoot == null) man.draw(this, picture.pieces, man.foot)
+            if (man.square != selected || dragFoot == null) man.draw(this, atlas, man.foot)
         }
-        if (dragFoot != null) men.firstOrNull { it.square == selected }?.draw(this, picture.pieces, dragFoot)
+        if (dragFoot != null) men.firstOrNull { it.square == selected }?.draw(this, atlas, dragFoot)
     }
-    clipPath(cup) { drawImage(picture.plate, dstOffset = IntOffset.Zero, filterQuality = FilterQuality.Medium) }
     if (hintSquare != null) {
         val outline = squareOutlines[hintSquare]
         drawPath(outline, Color(0x65F5B846))
@@ -215,20 +199,15 @@ internal const val PHOTO_W = 508f
 internal const val PHOTO_H = 604f
 
 internal fun DrawScope.drawChessFrame(picture: ScenePicture, frame: Matrix, position: ChessPosition) {
-    drawChessFrame(picture, frame, position.paintOrder())
-}
-
-internal fun DrawScope.drawChessFrame(
-    picture: ScenePicture, frame: Matrix, men: List<PlacedChessman>,
-    selected: Int? = null, destinations: Set<Int> = emptySet(), dragFoot: Offset? = null,
-    slide: PaintedSlide? = null, hintSquare: Int? = null,
-) {
     withTransform({ transform(frame) }) {
         drawImage(picture.atlas, srcOffset = picture.origin, srcSize = picture.size,
             dstSize = IntSize(512, 595), filterQuality = FilterQuality.Medium)
         withTransform({
             translate(chessPhotoInFrame.left, chessPhotoInFrame.top)
             scale(chessPhotoInFrame.width / PHOTO_W, chessPhotoInFrame.height / PHOTO_H, Offset.Zero)
-        }) { drawChessPaint(picture, men, selected, destinations, dragFoot, slide, hintSquare) }
+        }) {
+            drawImage(picture.plate, filterQuality = FilterQuality.Medium)
+            drawChessPieces(picture.pieces, position.paintOrder())
+        }
     }
 }

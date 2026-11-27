@@ -1,5 +1,6 @@
 package com.example.kmp_odd_scroll.showcase.gallerywall
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -446,6 +447,9 @@ fun GalleryWallScroll(
     val inside = remember { StepInside() }
     val enter = remember { EnterPainting() }
     var chessEntry by remember(state) { mutableStateOf<List<Offset>?>(null) }
+    val chessOpen = chessEntry != null
+    val chessTravel = remember(chessEntry) { Animatable(0f) }
+    val chessProjection = remember(viewport) { ChessRoomEntry(viewport) }
     val originalChessPosition = remember(state) { ChessPosition.initial() }
     var chessPosition by remember(state) { mutableStateOf(originalChessPosition) }
     val revisedChessPosition by remember(state) {
@@ -457,11 +461,12 @@ fun GalleryWallScroll(
     val insideStudio by remember(state) {
         derivedStateOf {
             state.tick
-            state.inside && state.stepIn == 1f && state.scene?.chessPicture != null
+            state.inside && state.stepIn == 1f &&
+                state.scene?.chessPicture != null && state.scene?.chessRoom != null
         }
     }
     fun enterChess(corners: List<Offset>) {
-        if (insideStudio && viewport.width > 0 && viewport.height > 0) {
+        if (insideStudio && chessEntry == null && viewport.width > 0 && viewport.height > 0) {
             chessEntry = corners.map { Offset(it.x / viewport.width, it.y / viewport.height) }
         }
     }
@@ -514,7 +519,8 @@ fun GalleryWallScroll(
         Canvas(
             Modifier
                 .fillMaxSize()
-                .pointerInput(state, exitLabel != null) {
+                .pointerInput(state, exitLabel != null, chessOpen) {
+                    if (chessOpen) return@pointerInput
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
                         state.press()
@@ -551,7 +557,8 @@ fun GalleryWallScroll(
                         }
                     }
                 }
-                .pointerInput(state) {
+                .pointerInput(state, chessOpen) {
+                    if (chessOpen) return@pointerInput
                     awaitPointerEventScope {
                         while (true) {
                             val event = awaitPointerEvent()
@@ -587,46 +594,50 @@ fun GalleryWallScroll(
                 if (scene != null) enter.prepare(scene) else inside.prepare(item.image, item.depth)
             }
             val veil = veil(state.stepIn)
-            rotate(room.roll, Offset(room.cx, room.cy)) {
-                if (veil < 1f) {
-                    // Only a tool or a flip takes over drawing the canvas from the wall.
-                    val replaced = state.studyVisible && (hasInspectionEffect.value || state.fold > 0f || state.over)
-                    drawWall(art, hang, room, state.position, close,
-                        subject, background, replaced)
-                }
-                if (state.stepIn > 0f) {
-                    drawRect(INSIDE_DARK, alpha = veil)
-                    val card = close ?: art.cards[hang.wrap(subject)]
-                    if (canvasOnScreen(card, hang.start(subject) - state.position, room, item, canvas) && scene != null) {
-                        enter.draw(
-                            this, scene, item.image, canvas[0], canvas[1], canvas[2], canvas[3],
-                            state.stepIn, state.route, state.yaw, state.pitch, state.insideTime, revisedChessPosition,
-                        )
-                    } else if (canvasOnScreen(card, hang.start(subject) - state.position, room, item, canvas)) {
-                        inside.draw(
-                            this, canvas[0], canvas[1], canvas[2], canvas[3], room.cx, room.cy, room.focal,
-                            state.stepIn, state.yaw, state.pitch, state.wander, state.insideTime,
-                        )
+            val drawStudio: DrawScope.() -> Unit = {
+                rotate(room.roll, Offset(room.cx, room.cy)) {
+                    if (veil < 1f) {
+                        // Only a tool or a flip takes over drawing the canvas from the wall.
+                        val replaced = state.studyVisible && (hasInspectionEffect.value || state.fold > 0f || state.over)
+                        drawWall(art, hang, room, state.position, close,
+                            subject, background, replaced)
+                    }
+                    if (state.stepIn > 0f) {
+                        drawRect(INSIDE_DARK, alpha = veil)
+                        val card = close ?: art.cards[hang.wrap(subject)]
+                        if (canvasOnScreen(card, hang.start(subject) - state.position, room, item, canvas) && scene != null) {
+                            enter.draw(
+                                this, scene, item.image, canvas[0], canvas[1], canvas[2], canvas[3],
+                                state.stepIn, state.route, state.yaw, state.pitch, state.insideTime, revisedChessPosition,
+                            )
+                        } else if (canvasOnScreen(card, hang.start(subject) - state.position, room, item, canvas)) {
+                            inside.draw(
+                                this, canvas[0], canvas[1], canvas[2], canvas[3], room.cx, room.cy, room.focal,
+                                state.stepIn, state.yaw, state.pitch, state.wander, state.insideTime,
+                            )
+                        }
                     }
                 }
             }
+            val entry = chessEntry
+            if (entry == null) drawStudio() else chessProjection.drawStudio(this, entry, chessTravel.value, drawStudio)
         }
 
         if (lookLabel != null) {
-            val ready = state.canLook && art.close(subjectIndex) != null
+            val ready = !chessOpen && state.canLook && art.close(subjectIndex) != null
             HudButton(lookLabel, ready, background, contentColor, Modifier.align(Alignment.BottomCenter).padding(bottom = HUD_BOTTOM)) {
                 state.look()
             }
         }
         if (exitLabel != null) {
-            val showExit = state.canInspect || (state.arrived && state.inspected && !state.showingInspection)
+            val showExit = !chessOpen && (state.canInspect || (state.arrived && state.inspected && !state.showingInspection))
             HudButton(exitLabel, showExit, background, contentColor,
                 Modifier.align(Alignment.BottomStart).padding(start = HUD_SIDE, bottom = HUD_BOTTOM)) {
                 if (state.inspected && !state.inside) state.uninspect() else state.leave()
             }
         }
         if (inspectLabel != null) {
-            HudButton(inspectLabel, state.canInspect && detailsReady, background, contentColor,
+            HudButton(inspectLabel, !chessOpen && state.canInspect && detailsReady, background, contentColor,
                 Modifier.align(Alignment.BottomEnd).padding(end = HUD_SIDE, bottom = HUD_BOTTOM), state::inspect)
         }
         if (insideStudio && chessEntry == null) {
@@ -647,21 +658,16 @@ fun GalleryWallScroll(
                 }
             }
         }
-        val entry = chessEntry
         val studio = painting.scene
         val picture = studio?.chessPicture
-        if (entry != null && picture != null) {
+        val chessRoom = studio?.chessRoom
+        if (chessOpen && picture != null && chessRoom != null) {
             val play: (ChessPosition, ChessPosition) -> Boolean = { from, to ->
                 val current = chessPosition === from
                 if (current) chessPosition = to
                 current
             }
-            val chessRoom = studio.chessRoom
-            if (chessRoom != null) {
-                InsideChessRoom(chessRoom, picture, entry, chessPosition, play) { chessEntry = null }
-            } else {
-                ChessPuzzle(picture, entry, chessPosition, play) { chessEntry = null }
-            }
+            InsideChessRoom(chessRoom, picture, chessTravel, chessPosition, play) { chessEntry = null }
         }
     }
 }

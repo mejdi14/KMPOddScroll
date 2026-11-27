@@ -214,11 +214,13 @@ the model holding her book, created for the demo with ImageGen.
 Step inside to see a girl leaning against the wall beside a Delft vase, watching
 the model pose. An unfinished painting of two girls playing chess rests on the
 artist’s desk, with a silver ewer on a side table nearby. Hildur Nilsen Prahl’s *Mat i tre træk* (1885)
-hangs between the windows. Tap its frame to enter the chess room. Drag to look
-all the way around, from the lace curtain and sideboard to the iron stove and
-hanging coat. Scroll or pinch to move along the short path toward the players.
-Four ImageGen studies supplied the room beyond the original canvas.
-Tap the board or choose **Play chess** to play White and find mate in three.
+hangs between the windows. Tap its frame to step into the painted corner beside
+the players. Drag to the right to look past the paneled door toward the iron
+stove, or turn back to the table. Scroll or pinch to take a step closer.
+The players, window jamb, cups and board use the original reproduction.
+ImageGen supplied the room beyond its edges.
+Tap the board or choose **Play chess** to approach the same table, play White
+and find mate in three.
 Tap or drag a painted piece and watch
 Black slide its reply across the board. Tap Hint to see the next winning
 queen move on the puzzle line. Your position follows you back to the chess

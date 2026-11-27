@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Canvas
@@ -189,9 +190,16 @@ internal class EnterPainting {
     private var forScene: GalleryWallScene? = null
     private var meshes: List<Mesh> = emptyList()
     private val eye = FloatArray(3)
+    private var fx = 0f
+    private var fy = 0f
+    private var fz = -1f
+    private var rx = 1f
+    private var rz = 0f
+    private var ux = 0f
+    private var uy = 1f
+    private var uz = 0f
     private var revisedChessPosition: ChessPosition? = null
     private var revisedChessImage: ImageBitmap? = null
-    private var roomBoard: ImageBitmap? = null
     private val chessFrameQuad = FloatArray(8)
     private val chessFrameTransform = Matrix()
 
@@ -221,7 +229,6 @@ internal class EnterPainting {
         chessFrameVisible = false
         revisedChessPosition = null
         revisedChessImage = null
-        roomBoard = null
         forScene = scene
         meshes = scene.layers.mapNotNull { layer ->
             val texture = scene.textures.getOrNull(layer.texture) ?: return@mapNotNull null
@@ -243,12 +250,27 @@ internal class EnterPainting {
         }
     }
 
-    /** Replace the painted position on the table without rebuilding the room's meshes. */
-    fun updateBoardTexture(index: Int, image: ImageBitmap) {
-        if (roomBoard === image) return
-        val shader = ImageShader(image, TileMode.Clamp, TileMode.Clamp)
-        for (mesh in meshes) if (mesh.layer.texture == index) mesh.paint.shader = shader
-        roomBoard = image
+    private fun placeCamera(scene: GalleryWallScene, route: Float, yaw: Float, pitch: Float) {
+        path(scene.route, smoothstep(0f, 1f, route.clamped(0f, 1f)), eye)
+        val cp = cos(scene.tilt + pitch)
+        val sp = sin(scene.tilt + pitch)
+        rx = cos(yaw)
+        rz = sin(yaw)
+        fx = rz * cp
+        fy = sp
+        fz = -rx * cp
+        ux = -rz * sp
+        uy = cp
+        uz = rx * sp
+    }
+
+    /** Measure the destination of the approach using the same lens as the room. */
+    fun projectBoard(scene: GalleryWallScene, bounds: Rect, route: Float, yaw: Float, pitch: Float): List<Offset>? {
+        val marker = meshes.lastOrNull() ?: return null
+        if (marker.z.size != 4 || marker.layer.indices.isNotEmpty()) return null
+        placeCamera(scene, route, yaw, pitch)
+        project(marker, bounds.width / (2f * tan(scene.hFov / 2f)), bounds.center.x, bounds.center.y, 0f, 0f, 0f)
+        return boardCorners()
     }
 
     /** An indexless four-vertex grid marks the board in the baked chess room. */
@@ -293,28 +315,18 @@ internal class EnterPainting {
         val cy = (top + bottom) / 2f
         val focal = (right - left) / 2f / tan(scene.hFov / 2f)
         this.focal = focal
-        path(scene.route, smoothstep(0f, 1f, route.clamped(0f, 1f)), eye)
-        val turn = yaw * free
-        val tilt = scene.tilt + pitch * free
-        val cy0 = cos(turn)
-        val sy0 = sin(turn)
-        val cp = cos(tilt)
-        val sp = sin(tilt)
-        // Forward, right and up, with y up and -z ahead at no turn.
-        val fx = sy0 * cp; val fy = sp; val fz = -cy0 * cp
-        val rx = cy0; val rz = sy0
-        val ux = -sy0 * sp; val uy = cp; val uz = cy0 * sp
+        placeCamera(scene, route, yaw * free, pitch * free)
         val water = WATER_STRENGTH * smoothstep(0f, 0.3f, route)
         val walked = smoothstep(DECAL_FROM, DECAL_TO, route)
 
         // In a nested room the outer painting has already supplied the entry frame.
-        val through = image == null || frame(scene, left, top, right, bottom, cx, cy, focal, fx, fy, fz, rx, rz, ux, uy, uz)
+        val through = image == null || frame(scene, left, top, right, bottom, cx, cy, focal)
         val canEnterChess = through && reveal == 1f
         val layers: DrawScope.() -> Unit = {
             for (mesh in meshes) {
                 val layer = mesh.layer
                 if (layer.kind == WATER && water <= 0.001f) continue
-                project(mesh, focal, cx, cy, fx, fy, fz, rx, rz, ux, uy, uz, water, walked, time)
+                project(mesh, focal, cx, cy, water, walked, time)
                 if (layer.indices.isEmpty()) continue
                 drawIntoCanvas { it.drawVertices(mesh.vertices, BlendMode.Modulate, mesh.paint) }
                 if (layer === scene.chessFrameLayer && (canEnterChess || chessPosition != null)) {
@@ -427,9 +439,6 @@ internal class EnterPainting {
         cx: Float,
         cy: Float,
         focal: Float,
-        fx: Float, fy: Float, fz: Float,
-        rx: Float, rz: Float,
-        ux: Float, uy: Float, uz: Float,
     ): Boolean {
         outline.reset()
         val route = scene.route
@@ -503,9 +512,6 @@ internal class EnterPainting {
         focal: Float,
         cx: Float,
         cy: Float,
-        fx: Float, fy: Float, fz: Float,
-        rx: Float, rz: Float,
-        ux: Float, uy: Float, uz: Float,
         water: Float,
         walked: Float,
         time: Float,
