@@ -240,7 +240,7 @@ internal fun InsideChessRoom(
                             CustomAccessibilityAction("Look right") { turn(SIDE_VIEW - look); true },
                         )
                     } else if (visit.active) {
-                        contentDescription = "Inside Two Musician Girls. A tanbur player picks the melody while her companion plays the tambourine."
+                        contentDescription = "Inside Two Musician Girls. Women watch from an arched balcony above a tiled courtyard as the tanbur and tambourine players perform."
                     }
                 }
                 .pointerInput(exploring, position) {

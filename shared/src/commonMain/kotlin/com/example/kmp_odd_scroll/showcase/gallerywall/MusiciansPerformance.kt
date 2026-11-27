@@ -4,14 +4,18 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.center
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.ImageShader
 import androidx.compose.ui.graphics.Paint
-import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.VertexMode
+import androidx.compose.ui.graphics.Vertices
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.unit.IntSize
 import com.example.kmp_odd_scroll.showcase.internal.lerp
 import com.example.kmp_odd_scroll.showcase.internal.smoothstep
 import kotlin.math.PI
@@ -144,8 +148,44 @@ private class PaintedPart(
     }
 }
 
+// Registration of the original 768 × 1120 portrait in the supplied 1191 × 1321 study.
+private val portraitInCourtyard = Offset(489f, 899f)
+private const val PORTRAIT_SCALE = 1f / 3.1f
+
+/** The opaque center replaces the painted-in duet with the clean plate under the moving figures. */
+private class PortraitBackdrop(room: ImageBitmap) {
+    private val paint = Paint().apply {
+        filterQuality = FilterQuality.Medium
+        shader = ImageShader(room)
+    }
+    private val outer = Rect(Offset.Zero, musiciansCanvas)
+    private val inner = Rect(65f, 235f, 666f, 975f)
+    private val points = listOf(
+        outer.topLeft, outer.topRight, outer.bottomRight, outer.bottomLeft,
+        inner.topLeft, inner.topRight, inner.bottomRight, inner.bottomLeft,
+    )
+    private val mesh = Vertices(
+        VertexMode.Triangles, points,
+        points.map { it + Offset(727f, 39f) }, // Portrait origin in musicians_room.
+        List(points.size) { Color.White },
+        listOf(
+            0, 1, 5, 0, 5, 4, // Top.
+            1, 2, 6, 1, 6, 5, // Right.
+            2, 3, 7, 2, 7, 6, // Bottom.
+            3, 0, 4, 3, 4, 7, // Left.
+            4, 5, 6, 4, 6, 7, // Center.
+        ),
+    )
+
+    fun draw(scope: DrawScope, walk: Float) {
+        val edgeAlpha = ((1f - smoothstep(0f, .55f, walk)) * 255f).toInt()
+        for (i in 0..3) mesh.colors[i] = (edgeAlpha shl 24) or 0xFFFFFF
+        scope.drawIntoCanvas { it.drawVertices(mesh, BlendMode.Modulate, paint) }
+    }
+}
+
 internal class MusiciansPerformance(
-    room: ImageBitmap, figures: ImageBitmap, pick: ImageBitmap, fret: ImageBitmap,
+    private val courtyard: ImageBitmap, room: ImageBitmap, figures: ImageBitmap, pick: ImageBitmap, fret: ImageBitmap,
     private val tambourine: TambourinePlayer, score: String,
 ) {
     private val pose = Duet(score)
@@ -156,25 +196,27 @@ internal class MusiciansPerformance(
     )
     private val nearShoulder = Joint(479f, 701f)
     private val farShoulder = Joint(430f, 693f)
-    private val backdrop = Paint().apply {
-        filterQuality = FilterQuality.Medium
-        shader = ImageShader(room, TileMode.Mirror, TileMode.Mirror)
-    }
+    private val backdrop = PortraitBackdrop(room)
+    private val courtyardSize = IntSize(courtyard.width, courtyard.height)
 
     fun draw(scope: DrawScope, aperture: Rect, walk: Float, seconds: Double, entrySeconds: Float) = with(scope) {
-        val scale = lerp(aperture.width / musiciansCanvas.width, minOf(size.height / 925f, size.width / 607f), walk)
-        val center = Offset(lerp(384f, 367f, walk), lerp(560f, 606f, walk))
-        val half = size.center / scale
+        val fit = minOf(size.width / courtyard.width, size.height / courtyard.height)
+        val courtyardOrigin = size.center - Offset(courtyard.width * fit, courtyard.height * fit) / 2f
+        val portraitOrigin = courtyardOrigin + portraitInCourtyard * fit
+        val scale = lerp(aperture.width / musiciansCanvas.width, fit * PORTRAIT_SCALE, walk)
         pose.update(seconds, smoothstep(0f, .55f, walk))
+        drawRect(Color(0xFF181512))
         withTransform({
-            translate(aperture.center.x, aperture.center.y)
+            translate(lerp(aperture.left, portraitOrigin.x, walk), lerp(aperture.top, portraitOrigin.y, walk))
             scale(scale, scale, Offset.Zero)
-            translate(-center.x, -center.y)
         }) {
-            withTransform({ translate(-727f, -39f) }) {
-                val origin = center + Offset(727f, 39f)
-                drawIntoCanvas { it.drawRect(Rect(origin - half, origin + half), backdrop) }
+            withTransform({
+                scale(1f / PORTRAIT_SCALE, 1f / PORTRAIT_SCALE, Offset.Zero)
+                translate(-portraitInCourtyard.x, -portraitInCourtyard.y)
+            }) {
+                drawImage(courtyard, dstSize = courtyardSize, filterQuality = FilterQuality.Medium)
             }
+            backdrop.draw(this, walk)
             parts.forEach { it.draw(this, pose, walk) }
             // The instrument stays in her hands when the score loops. On exit it returns
             // to the painted pose before the portal closes around the original portrait.

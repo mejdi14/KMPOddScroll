@@ -16,6 +16,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.unit.IntSize
 import kmpoddscroll.shared.generated.resources.Res
+import kmpoddscroll.shared.generated.resources.musicians_courtyard
 import kmpoddscroll.shared.generated.resources.musicians_figures
 import kmpoddscroll.shared.generated.resources.musicians_fret
 import kmpoddscroll.shared.generated.resources.musicians_pick
@@ -117,6 +118,7 @@ internal fun rememberMusiciansVisit(): MusiciansVisit {
                 val bytes = getDrawableResourceBytes(environment, resource)
                 withContext(Dispatchers.Default) { bytes.decodeToImageBitmap() }
             }
+            val courtyard = load(Res.drawable.musicians_courtyard)
             val room = load(Res.drawable.musicians_room)
             val figures = load(Res.drawable.musicians_figures)
             val pick = load(Res.drawable.musicians_pick)
@@ -129,7 +131,7 @@ internal fun rememberMusiciansVisit(): MusiciansVisit {
             val score = Res.readBytes("files/musicians_score.txt").decodeToString()
             withContext(Dispatchers.Default) {
                 val player = TambourinePlayer(restDrum.await(), restArm.await(), farArm.await(), raisedDrum.await(), nearArm.await())
-                MusiciansPerformance(room.await(), figures.await(), pick.await(), fret.await(), player, score)
+                MusiciansPerformance(courtyard.await(), room.await(), figures.await(), pick.await(), fret.await(), player, score)
             }
         }
     }

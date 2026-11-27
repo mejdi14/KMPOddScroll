@@ -224,13 +224,15 @@ the studio.
 [Painting reproduction via Wikimedia Commons](https://commons.wikimedia.org/wiki/File%3AThe_Chess_Players%2C_John_Lavery_%281929%29.jpg).
 
 On the right wall of the chess room, Osman Hamdi Bey’s *Two Musician Girls*
-hangs between the armchair and the fireplace. Tap the painting to step inside. The view faces the musicians as they play an original tanbur
-and tambourine duet. The seated player lifts her tambourine from the rug on
-the opening phrase. She supports its lower rim with one hand and alternates
+hangs between the armchair and the fireplace. Tap the painting to step inside
+an Ottoman courtyard. Women lean over the balcony above two hanging carpets
+and a blue-and-white tiled wall as the musicians play an original tanbur and
+tambourine duet. The seated player lifts her tambourine from the rug on the
+opening phrase. She supports its lower rim with one hand and alternates
 skin strikes, rim taps and shakes. ImageGen supplied the raised playing pose,
-the fabric revealed by the lift and the room beyond the original frame.
+the fabric revealed by the lift and the courtyard illustration.
 Choose **‹ Chess room** to return to the board.
-[Supplied reproduction via Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Osman_Hamdi_Bey_-_Two_Musician_Girls_-_Google_Art_Project.jpg) · [Performance preview](media/two-musician-girls.mp4).
+[Supplied reproduction via Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Osman_Hamdi_Bey_-_Two_Musician_Girls_-_Google_Art_Project.jpg) · [Duet close-up](media/two-musician-girls.mp4).
 
 On the door wall, a celestial globe
 stands on the linen chest and an elderly woman sits beside the peeking child.
