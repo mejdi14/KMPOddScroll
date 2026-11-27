@@ -5,6 +5,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.FilterQuality
@@ -15,6 +17,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.util.lerp
@@ -123,6 +126,18 @@ private val cup = Path().apply {
     lineTo(261f, 425f)
     lineTo(281f, 415f)
     close()
+}
+
+/** The board atlas in chess_room.py begins at (177, 275) in the original.
+ * Mask the restored paint first so a moved piece can stand beyond the original silhouettes. */
+internal fun DrawScope.drawRoomBoard(mask: ImageBitmap, picture: ScenePicture, men: List<PlacedChessman>) {
+    translate(-177f, -275f) { drawImage(picture.plate) }
+    drawImage(mask, blendMode = BlendMode.DstIn)
+    translate(-177f, -275f) {
+        clipPath(cup, ClipOp.Difference) {
+            for (man in men) man.draw(this, picture.pieces, man.foot)
+        }
+    }
 }
 
 private fun squarePath(square: Int): Path {

@@ -648,13 +648,20 @@ fun GalleryWallScroll(
             }
         }
         val entry = chessEntry
-        val picture = painting.scene?.chessPicture
+        val studio = painting.scene
+        val picture = studio?.chessPicture
         if (entry != null && picture != null) {
-            InsideChessPainting(picture, entry, chessPosition, onMove = { from, to ->
+            val play: (ChessPosition, ChessPosition) -> Boolean = { from, to ->
                 val current = chessPosition === from
                 if (current) chessPosition = to
                 current
-            }, returnToStudio = { chessEntry = null })
+            }
+            val chessRoom = studio.chessRoom
+            if (chessRoom != null) {
+                InsideChessRoom(chessRoom, picture, entry, chessPosition, play) { chessEntry = null }
+            } else {
+                ChessPuzzle(picture, entry, chessPosition, play) { chessEntry = null }
+            }
         }
     }
 }

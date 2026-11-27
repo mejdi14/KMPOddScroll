@@ -77,6 +77,7 @@ class GalleryWallScene(
     internal val textures: List<ImageBitmap>,
     chessPlate: ImageBitmap? = null,
     chessPieces: ImageBitmap? = null,
+    internal val chessRoom: GalleryWallScene? = null,
 ) {
     internal val hFov: Float
     internal val tilt: Float
@@ -190,6 +191,7 @@ internal class EnterPainting {
     private val eye = FloatArray(3)
     private var revisedChessPosition: ChessPosition? = null
     private var revisedChessImage: ImageBitmap? = null
+    private var roomBoard: ImageBitmap? = null
     private val chessFrameQuad = FloatArray(8)
     private val chessFrameTransform = Matrix()
 
@@ -219,6 +221,7 @@ internal class EnterPainting {
         chessFrameVisible = false
         revisedChessPosition = null
         revisedChessImage = null
+        roomBoard = null
         forScene = scene
         meshes = scene.layers.mapNotNull { layer ->
             val texture = scene.textures.getOrNull(layer.texture) ?: return@mapNotNull null
@@ -240,6 +243,25 @@ internal class EnterPainting {
         }
     }
 
+    /** Replace the painted position on the table without rebuilding the room's meshes. */
+    fun updateBoardTexture(index: Int, image: ImageBitmap) {
+        if (roomBoard === image) return
+        val shader = ImageShader(image, TileMode.Clamp, TileMode.Clamp)
+        for (mesh in meshes) if (mesh.layer.texture == index) mesh.paint.shader = shader
+        roomBoard = image
+    }
+
+    /** An indexless four-vertex grid marks the board in the baked chess room. */
+    fun boardCorners(): List<Offset>? {
+        val marker = meshes.lastOrNull() ?: return null
+        if (marker.z.size != 4 || marker.layer.indices.isNotEmpty()) return null
+        val tl = screenCorner(marker, 0) ?: return null
+        val tr = screenCorner(marker, 1) ?: return null
+        val br = screenCorner(marker, 3) ?: return null
+        val bl = screenCorner(marker, 2) ?: return null
+        return listOf(tl, tr, br, bl)
+    }
+
     /**
      * The scene, its painting lying on screen from [left], [top] to [right],
      * [bottom]: [progress] of the way stepped in, linear in time; [route] of
@@ -249,7 +271,7 @@ internal class EnterPainting {
     fun draw(
         scope: DrawScope,
         scene: GalleryWallScene,
-        image: ImageBitmap,
+        image: ImageBitmap?,
         left: Float,
         top: Float,
         right: Float,
@@ -285,13 +307,15 @@ internal class EnterPainting {
         val water = WATER_STRENGTH * smoothstep(0f, 0.3f, route)
         val walked = smoothstep(DECAL_FROM, DECAL_TO, route)
 
-        val through = frame(scene, left, top, right, bottom, cx, cy, focal, fx, fy, fz, rx, rz, ux, uy, uz)
+        // In a nested room the outer painting has already supplied the entry frame.
+        val through = image == null || frame(scene, left, top, right, bottom, cx, cy, focal, fx, fy, fz, rx, rz, ux, uy, uz)
         val canEnterChess = through && reveal == 1f
         val layers: DrawScope.() -> Unit = {
             for (mesh in meshes) {
                 val layer = mesh.layer
                 if (layer.kind == WATER && water <= 0.001f) continue
                 project(mesh, focal, cx, cy, fx, fy, fz, rx, rz, ux, uy, uz, water, walked, time)
+                if (layer.indices.isEmpty()) continue
                 drawIntoCanvas { it.drawVertices(mesh.vertices, BlendMode.Modulate, mesh.paint) }
                 if (layer === scene.chessFrameLayer && (canEnterChess || chessPosition != null)) {
                     val corners = chessFrameCorners(mesh)
@@ -303,7 +327,7 @@ internal class EnterPainting {
                 }
             }
             // The painting itself over the scene until it gives way.
-            if (reveal < 1f) {
+            if (image != null && reveal < 1f) {
                 drawImage(
                     image = image,
                     srcOffset = IntOffset.Zero,

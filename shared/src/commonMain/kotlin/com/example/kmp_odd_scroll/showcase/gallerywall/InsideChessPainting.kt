@@ -27,8 +27,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.backhandler.BackHandler
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Matrix
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -57,7 +59,7 @@ internal fun ChessEntryPrompt(visible: Boolean, modifier: Modifier, enter: () ->
 }
 
 @Composable
-private fun ChessCaption(text: String, modifier: Modifier, onClick: (() -> Unit)? = null) {
+internal fun ChessCaption(text: String, modifier: Modifier, onClick: (() -> Unit)? = null) {
     BasicText(text, modifier.background(Table.copy(alpha = 0.82f), RoundedCornerShape(24.dp))
         .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
         .padding(horizontal = 16.dp, vertical = 10.dp), style = caption.copy(fontStyle = FontStyle.Italic))
@@ -65,7 +67,7 @@ private fun ChessCaption(text: String, modifier: Modifier, onClick: (() -> Unit)
 
 // This camera only magnifies and pans the photograph. Grid perspective, piece
 // silhouettes and the bit of board hidden by the cup all stay in painting coordinates.
-private class ChessCloseUp(val viewport: IntSize) {
+internal class ChessCloseUp(val viewport: IntSize) {
     private val w = viewport.width.toFloat()
     private val h = viewport.height.toFloat()
     private val zoom = maxOf(w / PHOTO_W, h / PHOTO_H, min(w / 212f, h / 170f))
@@ -76,6 +78,20 @@ private class ChessCloseUp(val viewport: IntSize) {
     val matrix = Matrix()
 
     fun toPaint(screen: Offset) = (screen - Offset(left, top)) / zoom
+
+    // The nested view starts where the board was last drawn in the room.
+    fun approachBoard(bounds: Rect, progress: Float) {
+        val t = smoothstep(0f, 1f, progress)
+        val startZoom = bounds.width * w / (361.6f - 197f)
+        val scale = lerp(startZoom, zoom, t)
+        val x = lerp(bounds.center.x * w - 279.3f * startZoom, left, t)
+        val y = lerp(bounds.center.y * h - 375.8f * startZoom, top, t)
+        matrix.reset()
+        matrix[0, 0] = scale * PHOTO_W / chessPhotoInFrame.width
+        matrix[1, 1] = scale * PHOTO_H / chessPhotoInFrame.height
+        matrix[3, 0] = x - chessPhotoInFrame.left * matrix[0, 0]
+        matrix[3, 1] = y - chessPhotoInFrame.top * matrix[1, 1]
+    }
 
     fun placeFrame(entry: List<Offset>, progress: Float) {
         val straighten = smoothstep(0f, 0.47f, progress)
@@ -98,12 +114,13 @@ private fun squareName(square: Int) = "${'a' + square % 8}${8 - square / 8}"
 
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-internal fun InsideChessPainting(
+internal fun ChessPuzzle(
     picture: ScenePicture,
     entry: List<Offset>,
     position: ChessPosition,
     onMove: (ChessPosition, ChessPosition) -> Boolean,
-    returnToStudio: () -> Unit,
+    boardEntry: Rect? = null,
+    onExit: () -> Unit,
 ) {
     val travel = remember { Animatable(0f) }
     var leaving by remember { mutableStateOf(false) }
@@ -111,9 +128,9 @@ internal fun InsideChessPainting(
     BackHandler { leaving = true }
     LaunchedEffect(leaving) {
         if (leaving) {
-            travel.animateTo(0f, tween((1150 * travel.value).toInt(), easing = LinearEasing))
-            returnToStudio()
-        } else travel.animateTo(1f, tween(1900, easing = LinearEasing))
+            travel.animateTo(0f, tween(((if (boardEntry == null) 1150 else 650) * travel.value).toInt(), easing = LinearEasing))
+            onExit()
+        } else travel.animateTo(1f, tween(if (boardEntry == null) 1900 else 850, easing = LinearEasing))
     }
 
     val men = remember(position) { position.paintOrder() }
@@ -182,6 +199,7 @@ internal fun InsideChessPainting(
 
     Box(Modifier.fillMaxSize().clipToBounds().onSizeChanged { viewport = it }) {
         Canvas(Modifier.fillMaxSize()
+            .graphicsLayer { alpha = if (boardEntry == null) 1f else smoothstep(0f, 0.65f, travel.value) }
             .semantics {
                 if (playing) {
                     contentDescription = "Painted chessboard. $status."
@@ -254,7 +272,7 @@ internal fun InsideChessPainting(
             if (viewport == IntSize.Zero) return@Canvas
             val progress = travel.value
             drawRect(Table, alpha = smoothstep(0f, 0.50f, progress))
-            camera.placeFrame(entry, progress)
+            if (boardEntry == null) camera.placeFrame(entry, progress) else camera.approachBoard(boardEntry, progress)
             drawChessFrame(picture, camera.matrix, men,
                 if (whiteCanMove) selected else null, if (whiteCanMove) targets else emptySet(), dragFoot,
                 slide = slide?.takeIf { playing && it.result === position },
@@ -273,7 +291,8 @@ internal fun InsideChessPainting(
                     selected = hint.from
                     showHint = true
                 }) else null)
-            ChessCaption("‹  Studio", Modifier.align(Alignment.BottomStart).padding(16.dp)) { leaving = true }
+            ChessCaption(if (boardEntry == null) "‹  Studio" else "‹  Chess room",
+                Modifier.align(Alignment.BottomStart).padding(16.dp)) { leaving = true }
             if (!atStart) {
                 ChessCaption("Reset puzzle", Modifier.align(Alignment.BottomEnd).padding(16.dp)) {
                     slide = null

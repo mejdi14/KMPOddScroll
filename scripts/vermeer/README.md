@@ -23,7 +23,18 @@ a lifted piece and the sprite atlas used for play.
 python3 scripts/vermeer/chess_layers.py scripts/vermeer/art/chess-players-original.jpg
 ```
 
-[Preview the studio](studio-preview.jpg)
+The framed puzzle opens into a second PSC1 room. Four approved ImageGen studies
+in `art/chess-room-*.webp` supply the players and table, window, sideboard, and
+stove wall. The board samples a masked crop of the original reproduction so a
+move in the puzzle also changes the position visible from across the room.
+The final four vertices in the scene mark the corners of the playable grid
+for picking as the camera turns and walks.
+
+```sh
+python3 scripts/vermeer/chess_room.py
+```
+
+[Preview the studio](studio-preview.jpg) · [Preview the chess room](chess-room-preview.jpg)
 
 <details>
 <summary>ImageGen prompts for the source artwork</summary>
