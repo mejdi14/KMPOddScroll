@@ -62,7 +62,7 @@ internal fun ChessPuzzle(
     playing: Boolean,
     toPaint: (Offset) -> Offset,
     onExit: () -> Unit,
-    content: @Composable (drawPieces: DrawScope.() -> Unit) -> Unit,
+    content: @Composable (drawPieces: DrawScope.(ChessPiecePaint) -> Unit) -> Unit,
 ) {
     val men = remember(position) { position.paintOrder() }
     val silhouettes = remember(picture) { ChessSilhouettes(picture.pieces) }
@@ -131,9 +131,9 @@ internal fun ChessPuzzle(
     val atStart = position.turn == ChessSide.WHITE && men.size == 8 && men.all { it.piece == original[it.square] }
 
     Box(Modifier.fillMaxSize()) {
-        content {
+        content { paint ->
             drawChessPieces(
-                picture.pieces, men, if (whiteCanMove) selected else null,
+                paint, men, if (whiteCanMove) selected else null,
                 if (whiteCanMove) targets else emptySet(), dragFoot,
                 slide = slide?.takeIf { playing && it.result === position },
                 hintSquare = if (whiteCanMove && showHint && selected == hint?.from) hint?.to else null,

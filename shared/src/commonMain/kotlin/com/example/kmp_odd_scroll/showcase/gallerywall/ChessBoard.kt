@@ -76,15 +76,14 @@ internal class PlacedChessman(val square: Int, val piece: ChessPiece) {
         return alpha.opaque(sprite.crop.x + local.x.toInt(), local.y.toInt())
     }
 
-    fun draw(scope: DrawScope, atlas: ImageBitmap, base: Offset, scale: Float = this.scale) = with(scope) {
+    fun draw(scope: DrawScope, atlas: ChessPiecePaint, base: Offset, scale: Float = this.scale) = with(scope) {
         val origin = base + sprite.origin * scale
         withTransform({
             translate(origin.x, origin.y)
             scale(scale, scale, Offset.Zero)
         }) {
-            drawImage(atlas, srcOffset = sprite.crop, srcSize = sprite.size, dstSize = sprite.size,
-                colorFilter = if (piece.kind == ChessKind.QUEEN && piece.side == ChessSide.BLACK) darkPromotion else null,
-                filterQuality = FilterQuality.Medium)
+            val tint = if (piece.kind == ChessKind.QUEEN && piece.side == ChessSide.BLACK) darkPromotion else null
+            atlas.draw(this, sprite.crop, sprite.size, tint)
         }
     }
 }
@@ -141,7 +140,7 @@ private fun squarePath(square: Int): Path {
 private val squareOutlines = List(64, ::squarePath)
 
 internal fun DrawScope.drawChessPieces(
-    atlas: ImageBitmap,
+    atlas: ChessPiecePaint,
     men: List<PlacedChessman>,
     selected: Int? = null,
     destinations: Set<Int> = emptySet(),
@@ -173,7 +172,7 @@ internal fun DrawScope.drawChessPieces(
     }
 }
 
-private fun DrawScope.drawPaintedSlide(atlas: ImageBitmap, slide: PaintedSlide) {
+private fun DrawScope.drawPaintedSlide(atlas: ChessPiecePaint, slide: PaintedSlide) {
     val progress = slide.progress.value.coerceIn(0f, 1f)
     if (progress == 1f) {
         for (man in slide.after) man.draw(this, atlas, man.foot)
@@ -207,7 +206,7 @@ internal fun DrawScope.drawChessFrame(picture: ScenePicture, frame: Matrix, posi
             scale(chessPhotoInFrame.width / PHOTO_W, chessPhotoInFrame.height / PHOTO_H, Offset.Zero)
         }) {
             drawImage(picture.plate, filterQuality = FilterQuality.Medium)
-            drawChessPieces(picture.pieces, position.paintOrder())
+            drawChessPieces(ChessPiecePaint(picture.pieces), position.paintOrder())
         }
     }
 }

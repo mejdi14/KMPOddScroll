@@ -232,7 +232,10 @@ internal fun InsideChessRoom(
                     boardVisible = projection.valid && size.toRect().contains(projection.centerOnScreen())
                     if (projection.valid) {
                         withTransform({ transform(projection.matrix) }) {
-                            translate(-boardPaint.left, -boardPaint.top, block = drawPieces)
+                            translate(-boardPaint.left, -boardPaint.top) {
+                                picture.clarity.drawBoard(this, step)
+                                drawPieces(picture.clarity.piecePaint(step))
+                            }
                         }
                     }
                 }

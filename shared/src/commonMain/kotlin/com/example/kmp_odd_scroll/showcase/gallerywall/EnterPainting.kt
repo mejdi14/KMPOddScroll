@@ -133,7 +133,10 @@ internal class ScenePicture(
     val size: IntSize,
     val plate: ImageBitmap,
     val pieces: ImageBitmap,
-)
+) {
+    // Prepare the masks alongside the decoded painting, before the room animates.
+    val clarity = ChessClarity(plate, pieces)
+}
 
 internal class SceneLayer(
     val kind: Int,
