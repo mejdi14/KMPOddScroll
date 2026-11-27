@@ -4,7 +4,7 @@ The gallery print uses the supplied photograph of Johannes Vermeer’s *The Art 
 
 The studio uses the original photograph in `art/the-art-of-painting.jpg` for the figures, chandelier, curtain, map and visible furnishings. The floor’s vanishing points set the entry camera, and the intersections of the black and ivory tiles determine the pattern underfoot. The route moves just over a metre from the original viewpoint.
 
-The supplied chess painting hangs in a shallow black-and-gold frame between the windows. A girl in red leans against the wall between the Delft vase and the desk, looking toward the model. On the desk is a second chess scene, based on the supplied picture of two girls playing on a rug. The figures and chessboard are painted in while parts of the rug and background still show the ground. A silver ewer stands on folded linen on a side table. Across the room, a celestial globe rests on the chest. The elderly woman sits beside the open door with her folding fan, while a child peeks around the door.
+John Lavery’s *The Chess Players* (1929) hangs in a shallow black-and-gold frame between the windows. A girl in red leans against the wall between the Delft vase and the desk, looking toward the model. An unfinished chess study rests on the desk. The figures and chessboard are painted in while parts of the rug and background still show the ground. A silver ewer stands on folded linen on a side table. Across the room, a celestial globe rests on the chest. The elderly woman sits beside the open door with her folding fan, while a child peeks around the door. [Painting reproduction via Wikimedia Commons](https://commons.wikimedia.org/wiki/File%3AThe_Chess_Players%2C_John_Lavery_%281929%29.jpg).
 
 `studio.py` places the ImageGen cutouts in room coordinates. The seated woman and her chair are scaled together to 95% around their floor contacts. The standing girl is scaled to 90% of the standing reference height in the reconstructed room. The door has a recessed opening and a projecting leaf. The desk has cabinet sides, a sloping board and a recessed rear stretcher. The chess study is painted directly onto the board texture so it follows the slope as the viewer turns.
 
@@ -15,52 +15,29 @@ python3 scripts/vermeer/build.py
 ```
 
 The playable chessboard uses the supplied reproduction in `art/chess-players-original.jpg`.
-The generator traces eight transparent pieces and fills the board behind them
-with paint sampled from nearby squares. Its output provides the texture under
-a lifted piece and the sprite atlas used for play.
+The chess layer generator restores the board and prepares the piece sprites used
+to play the demo's mate-in-three puzzle.
 
 ```sh
 python3 scripts/vermeer/chess_layers.py scripts/vermeer/art/chess-players-original.jpg
 ```
 
-The framed puzzle opens into the corner shown in the reproduction. Its 508 × 604
-pixels sit at (514, 210) on the wider canvas. The foreground keeps the three
-players, cups and table together. An empty study fills the space immediately
-behind them, and the stove stands along the right wall. The camera can turn
-55° to the right and retrace its path to the original viewpoint.
-
-The last four vertices mark a rectangular patch of the tabletop in the original
-painting coordinates. The room uses the restored board underneath the live
-chessmen. Drawing, picking, dragging and hints all use that patch's projection
-as the camera moves closer. Rebuild the chess layers before baking the room.
+The framed painting opens into a room built from three supplied views. The
+front view registers the board to the players' position in Lavery's painting.
+The fireplace wall contains the frame that opens Osman Hamdi Bey’s *Two
+Musician Girls*.
+After preparing the playable board, bundle the 1569 × 1002 forward view and the
+1536 × 1024 left and right views. The script also projects the clean board onto
+the forward view for play.
 
 ```sh
-python3 scripts/vermeer/chess_room.py
+python3 scripts/vermeer/chess_room_views.py /path/to/forward.png /path/to/left.png /path/to/right.png
 ```
 
-[Preview the studio](studio-preview.jpg) · [Preview the chess room](chess-room-preview.jpg)
+[Preview the studio](studio-preview.jpg)
 
 <details>
 <summary>ImageGen prompts for the source artwork</summary>
-
-#### Chess corner
-
-The built-in ImageGen tool produced `art/chess-room-front.webp` and
-`art/chess-room-empty.webp`. For the first edit, the supplied 508 × 604
-reproduction was centered on a neutral 1536 × 1024 canvas. The room generator
-registers the original reproduction over the result.
-
-**Wide room**
-
-```text
-Outpainting edit, landscape 1536x1024. This is a masked canvas: the tan gray margin is empty. Fill ONLY that margin. The original 508×604 oil painting occupies x=514..1021 and y=210..813 (middle third width, middle 59% height). LOCK these pixels precisely in their original coordinates; do not scale the figures or change the camera. Completely fill the tan grey canvas edge to edge with the natural continuation of this painting. The TABLE IS IN THE WINDOW CORNER. At left, continue the original small-pane tall ivory sash window from the original visible right jamb across the left part of the margin along the receding left wall: plain slender wood glazing bars, lace valance at top, soft Norwegian garden rooftops, pale daylight, one coherent sill joined exactly to existing sill. At right continue the seated man’s dark coat, chair down to floor, realistic feet. Behind the group, quiet slate blue-grey plaster and baseboard, a complete proportionate simple blue-grey paneled interior door well right of the seated man with its own vertical jambs, lintel and threshold on the floor. Complete the brown tablecloth, trestle legs and worn honey brown boards below. Natural soft illumination from left. Match original finely observed 19th-century realist oil work, restrained cool grey, fine linen surface, flesh tones, quiet whites. No frame, border, vignetting, text or extra people. The original center and the extension are a single uninterrupted room viewed from ONE rectilinear perspective, all the way through its edges.
-```
-
-**Empty corner**
-
-```text
-Background restoration of edit target, preserve the EXACT same 1536x1024 landscape camera and framing. Remove the entire gathering of three men, their chairs, the table, cloth, board, cups, shoes, and their shadows. Fill only the holes with the plain unadorned blue-grey room plaster, the white window sill and reveal, the dark blue-grey painted baseboard across the back wall at y=742, and the uninterrupted honey oak plank floorboards up to the bottom edge. Preserve the exact large window including lace, every mullion and the outside view on the left, preserve the complete door on the right, perfect match to every unoccluded pixel. No furniture, no people. One uninterrupted quiet empty room, restrained same pigment same light same brushwork, not an interpretation.
-```
 
 #### Paper reverse
 

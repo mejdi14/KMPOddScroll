@@ -17,9 +17,6 @@ internal data class ChessPiece(val side: ChessSide, val kind: ChessKind, val id:
 
 internal data class ChessMove(val from: Int, val to: Int)
 
-// Corners of the checker grid in the 508 × 604 painting, clockwise from a8.
-internal val paintedGridCorners = floatArrayOf(361.6f, 352.9f, 322.8f, 410.3f, 197f, 387.5f, 259.8f, 341.3f)
-
 internal enum class ChessStatus { PLAYING, CHECK, CHECKMATE, STALEMATE }
 
 internal class ChessPosition private constructor(
@@ -29,6 +26,8 @@ internal class ChessPosition private constructor(
     private val enPassant: Int?,
 ) {
     operator fun get(square: Int): ChessPiece? = squares.getOrNull(square)
+
+    val isInitialArrangement: Boolean get() = squares == puzzle.squares
 
     val status: ChessStatus by lazy {
         val inCheck = kingIsAttacked(turn)
@@ -204,8 +203,10 @@ internal class ChessPosition private constructor(
             }
         }
 
-        fun initial(): ChessPosition {
-            // Hermann von Gottschall's problem 4874 (1881), as shown in the painting.
+        fun initial(): ChessPosition = puzzle
+
+        // Hermann von Gottschall's problem 4874 (1881) is set up when play begins.
+        private val puzzle by lazy {
             val squares = List(64) { square ->
                 when (square) {
                     4 -> ChessPiece(ChessSide.WHITE, ChessKind.QUEEN, square) // e8
@@ -218,7 +219,7 @@ internal class ChessPosition private constructor(
                     else -> null
                 }
             }
-            return ChessPosition(squares, ChessSide.WHITE, emptySet(), null)
+            ChessPosition(squares, ChessSide.WHITE, emptySet(), null)
         }
     }
 }

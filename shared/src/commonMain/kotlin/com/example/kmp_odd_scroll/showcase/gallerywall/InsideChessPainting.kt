@@ -127,8 +127,7 @@ internal fun ChessPuzzle(
         val name = position[it.from]?.kind?.name?.lowercase()?.replaceFirstChar { c -> c.uppercase() }
         "$name ${squareName(it.from)} → ${squareName(it.to)}"
     }
-    val original = remember { ChessPosition.initial() }
-    val atStart = position.turn == ChessSide.WHITE && men.size == 8 && men.all { it.piece == original[it.square] }
+    val atStart = position.turn == ChessSide.WHITE && position.isInitialArrangement
 
     Box(Modifier.fillMaxSize()) {
         content { paint ->
@@ -187,7 +186,7 @@ internal fun ChessPuzzle(
                                             else -> square
                                         })
                                     } else if (held != null && foot != null) {
-                                        val landing = held.squareCenter + (point - start)
+                                        val landing = held.foot + (point - start)
                                         val target = paintedSquare(landing)
                                         if (target == null || !playMove(held.square, target, foot)) {
                                             paintedSquare(point)?.let { playMove(held.square, it, foot) }
@@ -223,7 +222,7 @@ internal fun ChessPuzzle(
             if (!atStart) {
                 ChessCaption("Reset puzzle", Modifier.align(Alignment.BottomEnd).padding(16.dp)) {
                     slide = null
-                    move(position, original)
+                    move(position, ChessPosition.initial())
                 }
             }
         }

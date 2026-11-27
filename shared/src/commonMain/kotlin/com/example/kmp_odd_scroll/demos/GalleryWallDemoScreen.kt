@@ -17,6 +17,7 @@ import androidx.compose.ui.backhandler.BackHandler
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import com.example.kmp_odd_scroll.LocalPalette
+import com.example.kmp_odd_scroll.showcase.gallerywall.ChessRoomViews
 import com.example.kmp_odd_scroll.showcase.gallerywall.GalleryWallFrame
 import com.example.kmp_odd_scroll.showcase.gallerywall.GalleryWallItem
 import com.example.kmp_odd_scroll.showcase.gallerywall.GalleryWallOrnament
@@ -196,29 +197,32 @@ private fun rememberWallPictures(): WallPictures {
 @OptIn(ExperimentalResourceApi::class)
 private suspend fun MuseumPainting.loadDetails(item: GalleryWallItem): GalleryWallItem = coroutineScope {
     val chess = name == VERMEER
-    val roomNames = listOf("surfaces", "right", "front", "players").map { "museum_chess_room_$it" }
+    val roomNames = listOf("left", "front", "right", "board").map { "museum_chess_room_$it" }
     val names = listOf("${name}_depth") + layers.map { "${name}_$it" } +
         if (chess) listOf("museum_chess_plate", "museum_chess_pieces", "musicians_portrait") + roomNames else emptyList()
     val geometry = if (layers.isEmpty()) null else async { Res.readBytes("files/${name}_scene.bin") }
-    val roomGeometry = if (chess) async { Res.readBytes("files/museum_chess_room.bin") } else null
     val bytes = readPictures(names)
-    val images = bytes.map { encoded ->
+    val images = names.zip(bytes).associate { (name, encoded) ->
         withFrameNanos { }
-        withContext(Dispatchers.Default) { encoded.decodeToImageBitmap() }
+        name to withContext(Dispatchers.Default) { encoded.decodeToImageBitmap() }
     }
     val scene = geometry?.await()?.let { layout ->
         withContext(Dispatchers.Default) {
             GalleryWallScene(
-                layout, images.subList(1, 1 + layers.size),
-                chessPlate = if (chess) images[1 + layers.size] else null,
-                chessPieces = if (chess) images[2 + layers.size] else null,
-                chessRoom = roomGeometry?.await()?.let {
-                    GalleryWallScene(it, images.takeLast(roomNames.size), musiciansPortrait = images[3 + layers.size])
-                },
+                layout, layers.map { images.getValue("${name}_$it") },
+                chessPlate = images["museum_chess_plate"],
+                chessPieces = images["museum_chess_pieces"],
+                chessRoom = if (chess) ChessRoomViews(
+                    left = images.getValue("museum_chess_room_left"),
+                    forward = images.getValue("museum_chess_room_front"),
+                    right = images.getValue("museum_chess_room_right"),
+                    board = images.getValue("museum_chess_room_board"),
+                    musicians = images.getValue("musicians_portrait"),
+                ) else null,
             )
         }
     }
-    item.copy(depth = images.first(), scene = scene)
+    item.copy(depth = images.getValue("${name}_depth"), scene = scene)
 }
 
 @OptIn(ExperimentalResourceApi::class)

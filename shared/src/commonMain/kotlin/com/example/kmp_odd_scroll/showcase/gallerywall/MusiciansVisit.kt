@@ -86,7 +86,7 @@ internal class MusiciansVisit(private val sound: MusiciansSound) {
     }
 
     fun draw(
-        scope: DrawScope, portal: PaintingEntry, viewport: IntSize, renderer: EnterPainting,
+        scope: DrawScope, portal: PaintingEntry, viewport: IntSize, musiciansFrame: () -> List<Offset>?,
         drawChess: DrawScope.() -> Unit,
     ) {
         if (!active) {
@@ -96,7 +96,7 @@ internal class MusiciansVisit(private val sound: MusiciansSound) {
         if (entryViewport != viewport) {
             // The same framed picture projects differently after rotation or a window resize.
             scope.drawChess()
-            renderer.musiciansFrame?.let { registerFrame(it, viewport) }
+            musiciansFrame()?.let { registerFrame(it, viewport) }
         }
         val opening = corners ?: return
         portal.drawOuter(scope, opening, travel.value, drawChess)

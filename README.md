@@ -213,19 +213,15 @@ Painting* as a worn paper print. Turn it over to see an imagined chalk study of
 the model holding her book, created for the demo with ImageGen.
 Step inside to see a girl leaning against the wall beside a Delft vase, watching
 the model pose. An unfinished painting of two girls playing chess rests on the
-artist’s desk, with a silver ewer on a side table nearby. Hildur Nilsen Prahl’s *Mat i tre træk* (1885)
-hangs between the windows. Tap its frame to step into the painted corner beside
-the players. Drag to the right to look past the paneled door toward the iron
-stove, or turn back to the table. Scroll or pinch to take a step closer.
-The players, window jamb, cups and board use the original reproduction.
-ImageGen supplied the room beyond its edges.
-Tap the board or choose **Play chess** to approach the same table, play White
-and find mate in three.
-Tap or drag a painted piece and watch
-Black slide its reply across the board. Tap Hint to see the next winning
-queen move on the puzzle line. Your position follows you back to the chess
-room and into the frame in the studio.
-[Oseana’s painting and puzzle notes](https://www.oseana.no/manedens-bilde-mat-i-tre-traek-av-hildur-nilsen-prahl/).
+artist’s desk, with a silver ewer on a side table nearby. John Lavery’s
+*The Chess Players* (1929) hangs between the windows. Tap its frame to step into
+the painting facing the players. Drag horizontally to look left toward the windows
+or right toward the fireplace. Tap the board or choose **Play chess** to play White
+in a mate-in-three puzzle set up for the demo. Tap or drag a painted piece and watch
+Black slide its reply across the board. Tap **Hint** to see the next winning
+move. Your position follows you back to the chess room and into the frame in
+the studio.
+[Painting reproduction via Wikimedia Commons](https://commons.wikimedia.org/wiki/File%3AThe_Chess_Players%2C_John_Lavery_%281929%29.jpg).
 
 On the right wall of the chess room, tap Osman Hamdi Bey’s *Two Musician Girls*
 to step inside. The view faces the musicians as they play an original tanbur

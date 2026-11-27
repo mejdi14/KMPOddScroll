@@ -26,7 +26,7 @@ internal class PaintingEntry(
 ) {
     companion object {
         fun chess(viewport: IntSize) = PaintingEntry(
-            viewport, Size(512f, 595f), chessPhotoInFrame, Size(PHOTO_W, PHOTO_H),
+            viewport, chessFrameSize, chessPhotoInFrame, Size(PHOTO_W, PHOTO_H),
         )
     }
 
@@ -45,7 +45,7 @@ internal class PaintingEntry(
     private val outerTransform = Matrix()
     private val revealPaint = Paint()
 
-    private fun opening(progress: Float): Rect {
+    fun opening(progress: Float): Rect {
         val expansion = lerp(1f, throughScale, smoothstep(REVEAL_END, THROUGH_FRAME, progress))
         val halfWidth = photo.width * expansion / 2f
         val halfHeight = photo.height * expansion / 2f

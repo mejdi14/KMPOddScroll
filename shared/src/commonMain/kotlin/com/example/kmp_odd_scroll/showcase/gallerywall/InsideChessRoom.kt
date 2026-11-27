@@ -4,10 +4,11 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -26,11 +27,16 @@ import androidx.compose.ui.backhandler.BackHandler
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.center
 import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.geometry.toRect
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Matrix
-import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -43,71 +49,141 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.example.kmp_odd_scroll.showcase.internal.lerp
 import com.example.kmp_odd_scroll.showcase.internal.smoothstep
+import kotlinx.coroutines.delay
 import kotlin.math.abs
-import kotlin.math.ln
+import kotlin.math.sign
 
-// The room's four indexless board markers are baked at these photo coordinates.
-private val boardPaint = Rect(177f, 275f, 378f, 415f)
-// Painted horizon, also used by the level camera in chess_room.py.
-private const val PHOTO_HORIZON = 112f
-private val paintedBoardCenter = Offset(284f, 375f)
+internal class ChessRoomViews(
+    val left: ImageBitmap,
+    val forward: ImageBitmap,
+    val right: ImageBitmap,
+    val board: ImageBitmap,
+    val musicians: ImageBitmap?,
+)
+
+// Measured in the full forward study. The board patch uses this same registration.
+private val roomGrid = floatArrayOf(681f, 773f, 924f, 773f, 944f, 906f, 656f, 906f)
+private val roomBoardArea = Rect(638f, 724f, 968f, 923f)
+private val roomBoardPatch = Rect(638f, 735f, 968f, 923f)
+private const val SIDE_VIEW = 0.62f
+private val forwardPortrait = listOf(Offset(1452f, 58f), Offset(1497f, 42f), Offset(1505f, 161f), Offset(1458f, 162f))
+private val rightPortrait = listOf(Offset(218f, 127f), Offset(318f, 115f), Offset(321f, 286f), Offset(223f, 286f))
 
 private class RoomBoardProjection {
+    private val paintToRoom = Matrix().apply {
+        check(quadMatrix(paintedGridCorners, 1f, 1f, this))
+        invert()
+        val gridToRoom = Matrix()
+        check(quadMatrix(roomGrid, 1f, 1f, gridToRoom))
+        this *= gridToRoom
+    }
+    private val roomToScreen = Matrix()
+    private val screenToPaint = Matrix()
     val matrix = Matrix()
-    private val inverse = Matrix()
-    private val quad = FloatArray(8)
-    var valid = false
-        private set
 
-    fun update(corners: List<Offset>?) {
-        valid = false
-        if (corners == null) return
-        for (i in corners.indices) {
-            quad[2 * i] = corners[i].x
-            quad[2 * i + 1] = corners[i].y
-        }
-        valid = quadMatrix(quad, boardPaint.width, boardPaint.height, matrix)
-        if (!valid) return
-        matrix.values.copyInto(inverse.values)
-        inverse.invert()
+    fun update(image: ImageBitmap, bounds: Rect) {
+        roomToScreen.reset()
+        roomToScreen[0, 0] = bounds.width / image.width
+        roomToScreen[1, 1] = bounds.height / image.height
+        roomToScreen[3, 0] = bounds.left
+        roomToScreen[3, 1] = bounds.top
+        matrix.setFrom(paintToRoom)
+        matrix *= roomToScreen
+        screenToPaint.setFrom(matrix)
+        screenToPaint.invert()
     }
 
-    fun toPaint(screen: Offset): Offset =
-        if (valid) inverse.map(screen) + boardPaint.topLeft else Offset.Unspecified
-
-    fun centerOnScreen(): Offset = matrix.map(paintedBoardCenter - boardPaint.topLeft)
+    fun toPaint(screen: Offset): Offset = screenToPaint.map(screen)
 }
 
-private class RoomLook(private val scene: GalleryWallScene) {
-    var yaw by mutableFloatStateOf(0f)
-        private set
-    var pitch by mutableFloatStateOf(0f)
-        private set
-    var route by mutableFloatStateOf(0f)
+private class RoomPortrait {
+    private val matrix = Matrix()
+    private val inverse = Matrix()
+    private val quad = FloatArray(8)
+    private var imageBounds = Rect.Zero
+    var corners: List<Offset>? = null
         private set
 
-    fun turn(horizontal: Float, vertical: Float) {
-        yaw = (yaw + horizontal).coerceIn(0f, scene.yawMax)
-        pitch = (pitch + vertical).coerceIn(-scene.pitchDown, scene.pitchUp)
+    fun hit(position: Offset): List<Offset>? =
+        corners?.takeIf { imageBounds.contains(inverse.map(position)) }
+
+    fun DrawScope.draw(image: ImageBitmap, frame: List<Offset>, alpha: Float, interactive: Boolean) {
+        for (i in frame.indices) {
+            quad[i * 2] = frame[i].x
+            quad[i * 2 + 1] = frame[i].y
+        }
+        imageBounds = Rect(0f, 0f, image.width.toFloat(), image.height.toFloat())
+        if (!quadMatrix(quad, imageBounds.width, imageBounds.height, matrix)) return
+        withTransform({ transform(matrix) }) {
+            drawImage(image, dstSize = IntSize(image.width, image.height), alpha = alpha, filterQuality = FilterQuality.Medium)
+        }
+        if (interactive) {
+            inverse.setFrom(matrix)
+            inverse.invert()
+            corners = frame.takeIf { size.toRect().contains((frame[0] + frame[2]) / 2f) }
+        }
     }
 
-    fun walk(delta: Float) {
-        route = (route + delta).coerceIn(0f, 0.45f)
+    fun clear() {
+        corners = null
+    }
+}
+
+private fun roomBounds(image: ImageBitmap, viewport: Size, aimX: Float, aimY: Float, overscan: Float = 1f): Rect {
+    val scale = maxOf(viewport.width / image.width, viewport.height / image.height) * overscan
+    val width = image.width * scale
+    val height = image.height * scale
+    val left = (viewport.width / 2f - aimX * width).coerceIn(minOf(0f, viewport.width - width), 0f)
+    val top = (viewport.height / 2f - aimY * height).coerceIn(minOf(0f, viewport.height - height), 0f)
+    return Rect(left, top, left + width, top + height)
+}
+
+private fun Rect.mapPixel(point: Offset, image: ImageBitmap): Offset =
+    Offset(left + point.x * width / image.width, top + point.y * height / image.height)
+
+private fun Rect.mapPixels(points: List<Offset>, image: ImageBitmap): List<Offset> =
+    points.map { mapPixel(it, image) }
+
+private fun blendBounds(a: Rect, b: Rect, fraction: Float) = Rect(
+    lerp(a.left, b.left, fraction), lerp(a.top, b.top, fraction),
+    lerp(a.right, b.right, fraction), lerp(a.bottom, b.bottom, fraction),
+)
+
+private fun DrawScope.drawStudy(image: ImageBitmap, bounds: Rect, alpha: Float = 1f) {
+    withTransform({
+        translate(bounds.left, bounds.top)
+        scale(bounds.width / image.width, bounds.height / image.height, Offset.Zero)
+    }) {
+        drawImage(image, dstSize = IntSize(image.width, image.height), alpha = alpha, filterQuality = FilterQuality.Medium)
+    }
+}
+
+private fun DrawScope.drawFaded(alpha: Float, paint: Paint, draw: DrawScope.() -> Unit) {
+    if (alpha >= 1f) {
+        draw()
+    } else if (alpha > 0f) {
+        drawIntoCanvas { canvas ->
+            paint.alpha = alpha
+            canvas.saveLayer(size.toRect(), paint)
+            draw()
+            canvas.restore()
+        }
     }
 }
 
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 internal fun InsideChessRoom(
-    scene: GalleryWallScene,
+    views: ChessRoomViews,
     picture: ScenePicture,
     travel: Animatable<Float, AnimationVector1D>,
     position: ChessPosition,
     onMove: (ChessPosition, ChessPosition) -> Boolean,
     returnToStudio: () -> Unit,
 ) {
-    val render = remember(scene) { EnterPainting().apply { prepare(scene) } }
-    val projection = remember(scene) { RoomBoardProjection() }
+    val projection = remember { RoomBoardProjection() }
+    val portrait = remember { RoomPortrait() }
+    val fadePaint = remember { Paint() }
     val men = remember(position) { position.paintOrder() }
     val silhouettes = remember(picture) { ChessSilhouettes(picture.pieces) }
     val focus = remember { Animatable(0f) }
@@ -140,19 +216,34 @@ internal fun InsideChessRoom(
         focus.animateTo(destination, tween(duration, easing = LinearEasing))
     }
 
-    val look = remember(scene) { RoomLook(scene) }
-    val route = animateFloatAsState(look.route, tween(280))
+    var look by remember { mutableFloatStateOf(0f) }
+    var dragging by remember { mutableStateOf(false) }
+    val heading = animateFloatAsState(look, if (dragging) snap() else tween(220))
+    var hasLooked by remember { mutableStateOf(false) }
+
+    // A released drag or trackpad scroll should settle on one painting.
+    LaunchedEffect(look, dragging) {
+        if (!dragging && abs(look) > 0f && abs(look) < SIDE_VIEW) {
+            delay(140)
+            look = if (abs(look) < SIDE_VIEW / 2f) 0f else look.sign * SIDE_VIEW
+        }
+    }
     var viewport by remember { mutableStateOf(IntSize.Zero) }
     val entry = remember(viewport) { PaintingEntry.chess(viewport) }
     val musicEntry = remember(viewport) {
         PaintingEntry(viewport, musiciansCanvas, Rect(Offset.Zero, musiciansCanvas), musiciansCanvas)
     }
     var boardVisible by remember { mutableStateOf(false) }
-    var hasLooked by remember { mutableStateOf(false) }
+    var portraitVisible by remember { mutableStateOf(false) }
+
+    fun turn(delta: Float) {
+        look = (look + delta).coerceIn(-1f, 1f)
+        hasLooked = true
+    }
 
     fun enterMusicians(tap: Offset? = null): Boolean {
-        if (!exploring) return false
-        val frame = if (tap == null) render.musiciansFrame else render.hitMusiciansFrame(tap)
+        if (!exploring || !portraitVisible) return false
+        val frame = if (tap == null) portrait.corners else portrait.hit(tap)
         return visit.enter(frame, viewport)
     }
 
@@ -160,9 +251,12 @@ internal fun InsideChessRoom(
         if (!exploring || !boardVisible) return false
         if (tap != null) {
             val point = projection.toPaint(tap)
-            if (!point.isSpecified ||
-                (paintedSquare(point) == null && men.none { it.covers(point, silhouettes) })
-            ) return false
+            if (!point.isSpecified) return false
+            if (paintedSquare(point) == null) {
+                val hitPiece = if (position.isInitialArrangement) originalChessmanAt(point, silhouettes)
+                               else men.any { it.covers(point, silhouettes) }
+                if (!hitPiece) return false
+            }
         }
         approaching = true
         return true
@@ -173,14 +267,11 @@ internal fun InsideChessRoom(
             Canvas(Modifier.fillMaxSize()
                 .semantics {
                     if (exploring) {
-                        contentDescription = "Inside the chess painting, beside the window. Drag to turn toward the right wall."
+                        contentDescription = "Inside the chess painting. Drag horizontally to look around the room."
                         customActions = listOf(
-                            CustomAccessibilityAction("Look left") { look.turn(-0.35f, 0f); true },
-                            CustomAccessibilityAction("Look right") { look.turn(0.35f, 0f); true },
-                            CustomAccessibilityAction("Look up") { look.turn(0f, 0.20f); true },
-                            CustomAccessibilityAction("Look down") { look.turn(0f, -0.20f); true },
-                            CustomAccessibilityAction("Walk forward") { look.walk(0.15f); true },
-                            CustomAccessibilityAction("Step back") { look.walk(-0.15f); true },
+                            CustomAccessibilityAction("Look left") { turn(-1f - look); true },
+                            CustomAccessibilityAction("Look forward") { turn(-look); true },
+                            CustomAccessibilityAction("Look right") { turn(SIDE_VIEW - look); true },
                         )
                     } else if (visit.active) {
                         contentDescription = "Inside Two Musician Girls. A tanbur player picks the melody while her companion plays the tambourine."
@@ -190,10 +281,15 @@ internal fun InsideChessRoom(
                     if (exploring) detectTapGestures { if (!enterMusicians(it)) openBoard(it) }
                 }
                 .pointerInput(exploring) {
-                    if (exploring) detectTransformGestures { _, pan, zoom, _ ->
-                        hasLooked = true
-                        look.turn(-pan.x / render.focal, pan.y / render.focal)
-                        if (zoom != 1f) look.walk(ln(zoom) * 2f)
+                    if (exploring) try {
+                        detectHorizontalDragGestures(
+                            onDragStart = { dragging = true },
+                            onHorizontalDrag = { _, dx -> turn(-dx * 1.6f / size.width) },
+                            onDragEnd = { dragging = false },
+                            onDragCancel = { dragging = false },
+                        )
+                    } finally {
+                        dragging = false
                     }
                 }
                 .pointerInput(exploring) {
@@ -202,74 +298,109 @@ internal fun InsideChessRoom(
                         while (true) {
                             val event = awaitPointerEvent()
                             if (event.type != PointerEventType.Scroll) continue
-                            event.changes.firstOrNull()?.scrollDelta?.let {
-                                look.walk(-(it.x + it.y) * 0.04f)
-                            }
-                            event.changes.forEach { it.consume() }
+                            val change = event.changes.firstOrNull() ?: continue
+                            if (change.scrollDelta.x == 0f) continue
+                            turn(change.scrollDelta.x * 0.035f)
+                            change.consume()
                         }
                     }
                 }) {
                 if (viewport == IntSize.Zero) return@Canvas
-                visit.draw(this, musicEntry, viewport, render) {
-                    entry.draw(this, travel.value) { photo, walk ->
+                visit.draw(this, musicEntry, viewport, { portrait.corners }) {
+                    entry.draw(this, travel.value) { _, walk ->
                         val step = smoothstep(0f, 1f, focus.value) * walk
-                        val roomRoute = lerp(route.value * walk, 1f, step)
-                        val yaw = look.yaw * walk * (1f - step)
-                        val playPitch = -scene.pitchDown * 0.35f
-                        // Lift the gaze off the chessboard as the stove wall comes into view.
-                        val facingWall = smoothstep(.85f, 1.18f, yaw)
-                        val wide = smoothstep(.8f, 2f, size.width / size.height)
-                        val wallPitch = scene.pitchUp * lerp(.2f, 1f, wide) * facingWall
-                        val pitch = lerp((look.pitch + wallPitch).coerceAtMost(scene.pitchUp) * walk, playPitch, step)
-                        // Keep unusually wide or tall panes within the painted front wall when centered.
-                        val fittedWidth = maxOf(photo.width, size.width * PHOTO_W / 1460f, size.height * PHOTO_W / 1250f)
-                        val baseWidth = lerp(photo.width, fittedWidth, walk)
-                        val horizon = photo.center.y + (PHOTO_HORIZON - PHOTO_H / 2f) * baseWidth / PHOTO_W
-                        val halfBase = Offset(baseWidth / 2f, photo.height / 2f)
-                        val principal = Offset(photo.center.x, horizon)
-                        val base = Rect(principal - halfBase, principal + halfBase)
-                        // Fit at the end of the walk so the lens can ease to a stable target.
-                        val corners = if (step > 0f) render.projectBoard(scene, base, 1f, 0f, playPitch) else null
-                        val lens = if (corners == null) base else {
-                            val region = Rect(
-                                corners.minOf { it.x }, corners.minOf { it.y },
-                                corners.maxOf { it.x }, corners.maxOf { it.y },
-                            )
-                            val portrait = size.width < size.height
-                            val boardWidth = size.width * if (portrait) 0.92f else 0.78f
-                            val boardHeight = minOf(size.height * 0.78f, maxOf(size.height * 0.55f, size.height - 132.dp.toPx()))
-                            val zoom = minOf(boardWidth / region.width, boardHeight / region.height, if (portrait) 2.25f else 2f)
-                            val scale = lerp(1f, zoom, step)
-                            val aim = size.center + Offset(0f, if (portrait) 0f else size.height * 0.10f)
-                            val center = base.center + (aim - region.center) * step
-                            // Changing the lens rectangle applies the same magnification and shift to every layer.
-                            val lensCenter = center + (base.center - region.center) * (scale - 1f)
-                            val half = Offset(base.width, base.height) * (scale / 2f)
-                            Rect(lensCenter - half, lensCenter + half)
+                        val direction = heading.value * walk * (1f - step)
+                        val angle = abs(direction)
+                        val lookingRight = direction > 0f
+                        val side = if (lookingRight) views.right else views.left
+                        val sideAlpha = smoothstep(0.12f, SIDE_VIEW, angle)
+                        val roomAlpha = smoothstep(0.06f, 0.75f, walk)
+                        // Lower the crop on wide screens so the foreground board remains reachable.
+                        val forwardY = lerp(0.61f, 0.82f, smoothstep(1.65f, 3.2f, size.width / size.height))
+                        val bareForward = roomBounds(views.forward, size, 0.5f + 0.26f * direction, forwardY)
+                        val zoom = minOf(
+                            size.width * 0.89f / roomBoardArea.width,
+                            size.height * 0.67f / roomBoardArea.height,
+                        )
+                        val aim = size.center + Offset(0f, size.height * 0.04f)
+                        val closeUpSize = Offset(views.forward.width * zoom, views.forward.height * zoom)
+                        val unconstrained = aim - roomBoardArea.center * zoom
+                        // Preserve the room at the edges when the available photograph can still fill the pane.
+                        val zoomTopLeft = Offset(
+                            if (closeUpSize.x >= size.width) unconstrained.x.coerceIn(size.width - closeUpSize.x, 0f) else unconstrained.x,
+                            if (closeUpSize.y >= size.height) unconstrained.y.coerceIn(size.height - closeUpSize.y, 0f) else unconstrained.y,
+                        )
+                        val closeUp = Rect(zoomTopLeft, zoomTopLeft + closeUpSize)
+                        val forward = blendBounds(bareForward, closeUp, step)
+                        val sideTravel = smoothstep(0.55f, 1f, angle)
+                        val relativeAspect = (size.width / size.height) / (side.width.toFloat() / side.height)
+                        val wide = smoothstep(0.80f, 1.05f, relativeAspect)
+                        val sideAim = if (lookingRight) lerp(0.20f, 0.62f, sideTravel) else lerp(0.80f, 0.47f, sideTravel)
+                        val sideX = lerp(sideAim, 0.5f + direction * 0.052f, wide)
+                        val sideBounds = roomBounds(side, size, sideX, 0.5f, lerp(1f, 1.12f, wide))
+
+                        portrait.clear()
+                        if (roomAlpha < 1f) {
+                            val opening = entry.opening(travel.value)
+                            withTransform({
+                                translate(opening.left, opening.top)
+                                scale(opening.width / PHOTO_W, opening.height / PHOTO_H, Offset.Zero)
+                            }) {
+                                drawChessPhoto(picture, position)
+                            }
                         }
-                        render.draw(this, scene, null, lens.left, lens.top, lens.right, lens.bottom,
-                            1f, roomRoute, yaw, pitch, 0f, null)
-                        projection.update(render.boardCorners())
-                        boardVisible = projection.valid && size.toRect().contains(projection.centerOnScreen())
-                        if (projection.valid) {
-                            withTransform({ transform(projection.matrix) }) {
-                                translate(-boardPaint.left, -boardPaint.top) {
-                                    picture.clarity.drawBoard(this, step)
-                                    drawPieces(picture.clarity.piecePaint(step))
+                        drawFaded(roomAlpha, fadePaint) {
+                            if (sideAlpha < 1f) {
+                                // The base still covers the pane if a very wide viewport needs to zoom out.
+                                if (step > 0f && (forward.left > 0f || forward.right < size.width ||
+                                        forward.top > 0f || forward.bottom < size.height)
+                                ) drawStudy(views.forward, bareForward)
+                                drawStudy(views.forward, forward)
+                                projection.update(views.forward, forward)
+
+                                val boardAlpha = if (position.isInitialArrangement) smoothstep(0f, 0.35f, step) else 1f
+                                if (boardAlpha > 0f) {
+                                    val start = forward.mapPixel(roomBoardPatch.topLeft, views.forward)
+                                    val end = forward.mapPixel(roomBoardPatch.bottomRight, views.forward)
+                                    drawStudy(views.board, Rect(start, end), boardAlpha)
+                                    drawFaded(boardAlpha, fadePaint) {
+                                        withTransform({ transform(projection.matrix) }) {
+                                            picture.clarity.drawBoard(this, step)
+                                            drawPieces(picture.clarity.piecePaint(step))
+                                        }
+                                    }
+                                }
+                                if (views.musicians != null) {
+                                    with(portrait) {
+                                        draw(views.musicians, forward.mapPixels(forwardPortrait, views.forward), 1f, sideAlpha < 0.5f)
+                                    }
+                                }
+                            }
+                            if (sideAlpha > 0f) {
+                                drawStudy(side, sideBounds, sideAlpha)
+                                if (lookingRight && views.musicians != null) {
+                                    with(portrait) {
+                                        draw(views.musicians, sideBounds.mapPixels(rightPortrait, side), sideAlpha, sideAlpha >= 0.5f)
+                                    }
                                 }
                             }
                         }
+
+                        val boardCenter = forward.mapPixel(roomBoardArea.center, views.forward)
+                        boardVisible = sideAlpha < 0.5f && size.toRect().contains(boardCenter)
+                        portraitVisible = portrait.corners != null
                     }
                 }
             }
         }
         if (exploring) {
+            val showMusicians = portraitVisible && !boardVisible
             val caption = Modifier.align(Alignment.TopCenter).padding(16.dp)
-            if (render.musiciansFrameVisible) ChessCaption("Two Musician Girls · Osman Hamdi Bey", caption)
-            else if (!hasLooked) ChessCaption("Drag left to look right", caption)
+            if (showMusicians) ChessCaption("Two Musician Girls · Osman Hamdi Bey", caption)
+            else if (!hasLooked) ChessCaption("Drag to look left or right", caption)
             ChessCaption("‹  Studio", Modifier.align(Alignment.BottomStart).padding(16.dp)) { leaving = true }
             val action = Modifier.align(Alignment.BottomEnd).padding(16.dp)
-            if (render.musiciansFrameVisible) {
+            if (showMusicians) {
                 if (visit.performance != null) ChessCaption("Step inside  →", action) { enterMusicians() }
                 else ChessCaption("Loading musicians…", action)
             } else if (boardVisible) {

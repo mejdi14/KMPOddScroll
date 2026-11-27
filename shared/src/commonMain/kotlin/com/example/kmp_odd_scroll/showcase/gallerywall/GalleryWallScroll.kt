@@ -450,12 +450,10 @@ fun GalleryWallScroll(
     val chessOpen = chessEntry != null
     val chessTravel = remember(chessEntry) { Animatable(0f) }
     val chessProjection = remember(viewport) { PaintingEntry.chess(viewport) }
-    val originalChessPosition = remember(state) { ChessPosition.initial() }
-    var chessPosition by remember(state) { mutableStateOf(originalChessPosition) }
+    var chessPosition by remember(state) { mutableStateOf(ChessPosition.initial()) }
     val revisedChessPosition by remember(state) {
         derivedStateOf {
-            val current = chessPosition
-            current.takeIf { (0 until 64).any { square -> current[square] != originalChessPosition[square] } }
+            chessPosition.takeUnless { it.isInitialArrangement }
         }
     }
     val insideStudio by remember(state) {
