@@ -60,17 +60,17 @@ internal fun ChessPuzzle(
     position: ChessPosition,
     onMove: (ChessPosition, ChessPosition) -> Boolean,
     playing: Boolean,
-    projection: RoomBoardProjection,
+    toPaint: (Offset) -> Offset,
     onExit: () -> Unit,
-    content: @Composable (drawBoard: DrawScope.(detail: Float) -> Unit) -> Unit,
+    content: @Composable (drawPieces: DrawScope.() -> Unit) -> Unit,
 ) {
     val men = remember(position) { position.paintOrder() }
-    val playMen = remember(picture) { picture.playPieces?.let(::PlayChessmen) }
     val silhouettes = remember(picture) { ChessSilhouettes(picture.pieces) }
     var selected by remember(position) { mutableStateOf<Int?>(null) }
     var dragFoot by remember(position) { mutableStateOf<Offset?>(null) }
     val targets = remember(position, selected) { selected?.let(position::legalDestinations).orEmpty() }
     val move by rememberUpdatedState(onMove)
+    val mapToPaint by rememberUpdatedState(toPaint)
 
     var slide by remember { mutableStateOf<PaintedSlide?>(null) }
     val ended = position.status == ChessStatus.CHECKMATE || position.status == ChessStatus.STALEMATE
@@ -83,7 +83,7 @@ internal fun ChessPuzzle(
         val next = position.move(from, to) ?: return false
         val moving = men.first { it.square == from }
         if (!move(position, next)) return false
-        slide = PaintedSlide(next, men, moving, PlacedChessman(to, checkNotNull(next[to])), releasedAt)
+        slide = PaintedSlide(next, men, moving, PlacedChessman(to, checkNotNull(next[to])), releasedAt ?: moving.foot)
         return true
     }
 
@@ -131,9 +131,9 @@ internal fun ChessPuzzle(
     val atStart = position.turn == ChessSide.WHITE && men.size == 8 && men.all { it.piece == original[it.square] }
 
     Box(Modifier.fillMaxSize()) {
-        content { detail ->
-            drawPlayableBoard(
-                picture, projection, detail, playMen, men, if (whiteCanMove) selected else null,
+        content {
+            drawChessPieces(
+                picture.pieces, men, if (whiteCanMove) selected else null,
                 if (whiteCanMove) targets else emptySet(), dragFoot,
                 slide = slide?.takeIf { playing && it.result === position },
                 hintSquare = if (whiteCanMove && showHint && selected == hint?.from) hint?.to else null,
@@ -154,52 +154,43 @@ internal fun ChessPuzzle(
                         }
                     }
                 }
-                .pointerInput(whiteCanMove, position, projection, playMen) {
+                .pointerInput(whiteCanMove, position) {
                     if (!whiteCanMove) return@pointerInput
                     awaitEachGesture {
                         val down = awaitFirstDown()
                         down.consume()
-                        val start = down.position
-                        val paintStart = projection.toPaint(start)
-                        if (!paintStart.isSpecified || !paintStart.x.isFinite() || !paintStart.y.isFinite()) return@awaitEachGesture
-                        val floor = paintedSquare(paintStart)
-                        // Pick in reverse drawing order. A crown can be several squares above its foot.
-                        val hit = men.screenOrder(projection, 1f).asReversed()
-                            .firstOrNull { man ->
-                                playMen?.covers(start, man, projection, 1f)
-                                    ?: man.covers(paintStart, silhouettes, man.squareCenter)
-                            }
-                        val square = hit?.square ?: floor
+                        val start = mapToPaint(down.position)
+                        if (!start.isSpecified || !start.x.isFinite() || !start.y.isFinite()) return@awaitEachGesture
+                        // Pick the topmost silhouette first. Its crown can be several ranks above its foot.
+                        val hit = men.asReversed().firstOrNull { it.covers(start, silhouettes) }
+                        val square = hit?.square ?: paintedSquare(start)
                         val held = men.firstOrNull { it.square == square && it.piece.side == ChessSide.WHITE }
-                        val startFoot = held?.screenFoot(projection, 1f)
                         var dragged = false
                         try {
                             while (true) {
                                 val event = awaitPointerEvent()
                                 val pointer = event.changes.firstOrNull { it.id == down.id } ?: break
                                 if (pointer.isConsumed || event.changes.count { it.pressed } > 1) break
-                                val point = pointer.position
-                                val paintPoint = projection.toPaint(point)
-                                if (!paintPoint.isSpecified || !paintPoint.x.isFinite() || !paintPoint.y.isFinite()) break
-                                val delta = point - start
-                                if (delta.getDistance() > viewConfiguration.touchSlop) dragged = true
-                                val foot = startFoot?.let { it + delta }
+                                val point = mapToPaint(pointer.position)
+                                if (!point.isSpecified || !point.x.isFinite() || !point.y.isFinite()) break
+                                if ((pointer.position - down.position).getDistance() > viewConfiguration.touchSlop) dragged = true
+                                val foot = held?.let { it.foot + (point - start) }
                                 if (!pointer.pressed) {
                                     if (!dragged) {
-                                        // A tall piece can hide a legal square behind its crown.
+                                        val floor = paintedSquare(start)
+                                        // A tall friendly piece can hide a legal square behind its crown.
                                         val from = selected
                                         val legal = from?.let(position::legalDestinations).orEmpty()
                                         activate(when {
-                                            floor in legal -> floor
                                             hit?.square in legal -> hit?.square
+                                            floor in legal -> floor
                                             else -> square
                                         })
                                     } else if (held != null && foot != null) {
-                                        val release = projection.toPaint(foot)
-                                            .takeIf { it.isSpecified && it.x.isFinite() && it.y.isFinite() }
-                                        val target = release?.let(::paintedSquare)
-                                        if (target == null || !playMove(held.square, target, release)) {
-                                            paintedSquare(paintPoint)?.let { playMove(held.square, it, release) }
+                                        val landing = held.squareCenter + (point - start)
+                                        val target = paintedSquare(landing)
+                                        if (target == null || !playMove(held.square, target, foot)) {
+                                            paintedSquare(point)?.let { playMove(held.square, it, foot) }
                                         }
                                     }
                                     pointer.consume()

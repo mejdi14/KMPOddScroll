@@ -219,10 +219,8 @@ the players. Drag to the right to look past the paneled door toward the iron
 stove, or turn back to the table. Scroll or pinch to take a step closer.
 The players, window jamb, cups and board use the original reproduction.
 ImageGen supplied the room beyond its edges.
-Tap the board or choose **Play chess** to lean over the same table and
-play White to find mate in three. As the camera rises, the squares gain
-detail sampled from the painting and the pieces blend into elevated
-views painted with ImageGen.
+Tap the board or choose **Play chess** to approach the same table, play White
+and find mate in three.
 Tap or drag a painted piece and watch
 Black slide its reply across the board. Tap Hint to see the next winning
 queen move on the puzzle line. Your position follows you back to the chess
