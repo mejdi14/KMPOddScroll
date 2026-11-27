@@ -215,8 +215,9 @@ Step inside to see a girl leaning against the wall beside a Delft vase, watching
 the model pose. An unfinished painting of two girls playing chess rests on the
 artist’s desk, with a silver ewer on a side table nearby. Hildur Nilsen Prahl’s *Mat i tre træk* (1885)
 hangs between the windows. Tap the frame to zoom in on the painted table.
-White has mate in three. Tap or drag the eight original painted chessmen on
-the board to explore the puzzle with another player. The frame shows your
+Play White and find mate in three. Tap or drag a painted piece and watch
+Black slide its reply across the board. Tap Hint to see the next winning
+queen move on the puzzle line. The frame shows your
 position when you return to the studio.
 [Oseana’s painting and puzzle notes](https://www.oseana.no/manedens-bilde-mat-i-tre-traek-av-hildur-nilsen-prahl/).
 

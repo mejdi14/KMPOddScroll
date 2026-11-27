@@ -650,7 +650,11 @@ fun GalleryWallScroll(
         val entry = chessEntry
         val picture = painting.scene?.chessPicture
         if (entry != null && picture != null) {
-            InsideChessPainting(picture, entry, chessPosition, { chessPosition = it }, { chessEntry = null })
+            InsideChessPainting(picture, entry, chessPosition, onMove = { from, to ->
+                val current = chessPosition === from
+                if (current) chessPosition = to
+                current
+            }, returnToStudio = { chessEntry = null })
         }
     }
 }

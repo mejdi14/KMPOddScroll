@@ -1,5 +1,6 @@
 package com.example.kmp_odd_scroll.showcase.gallerywall
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
@@ -16,6 +17,7 @@ import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.util.lerp
 import kotlin.math.floor
 
 // The crop of each actual chessman in the transparent atlas, its place in the
@@ -62,7 +64,10 @@ internal class PlacedChessman(val square: Int, val piece: ChessPiece) {
     private val sprite = if (piece.kind == ChessKind.QUEEN) paintedMen.getValue(4) else painted
     val squareCenter = gridToPaint.map(cellCenter(square))
     val foot = if (square == piece.id) painted.foot else squareCenter
-    private val scale = depth(if (piece.kind == ChessKind.QUEEN) 4 else piece.id) / depth(square)
+    val scale = scaleAt(square)
+
+    fun scaleAt(square: Int): Float =
+        depth(if (piece.kind == ChessKind.QUEEN) 4 else piece.id) / depth(square)
 
     fun covers(point: Offset, alpha: ChessSilhouettes): Boolean {
         val local = (point - foot) / scale - sprite.origin
@@ -70,7 +75,7 @@ internal class PlacedChessman(val square: Int, val piece: ChessPiece) {
         return alpha.opaque(sprite.crop.x + local.x.toInt(), local.y.toInt())
     }
 
-    fun draw(scope: DrawScope, atlas: ImageBitmap, base: Offset) = with(scope) {
+    fun draw(scope: DrawScope, atlas: ImageBitmap, base: Offset, scale: Float = this.scale) = with(scope) {
         val origin = base + sprite.origin * scale
         withTransform({
             translate(origin.x, origin.y)
@@ -93,6 +98,18 @@ internal class ChessSilhouettes(atlas: ImageBitmap) {
 
 internal fun ChessPosition.paintOrder(): List<PlacedChessman> =
     (0 until 64).mapNotNull { square -> get(square)?.let { PlacedChessman(square, it) } }.sortedBy { it.foot.y }
+
+internal class PaintedSlide(
+    val result: ChessPosition,
+    val before: List<PlacedChessman>,
+    val moving: PlacedChessman,
+    val destination: PlacedChessman,
+    val start: Offset,
+) {
+    val progress = Animatable(0f)
+    val after = result.paintOrder()
+    val destinationScale = moving.scaleAt(destination.square)
+}
 
 // The near cup masks the last squares. A chessman behind its rim stays behind it as it moves.
 private val cup = Path().apply {
@@ -128,6 +145,8 @@ internal fun DrawScope.drawChessPaint(
     selected: Int? = null,
     destinations: Set<Int> = emptySet(),
     dragFoot: Offset? = null,
+    slide: PaintedSlide? = null,
+    hintSquare: Int? = null,
 ) {
     drawImage(picture.plate, dstOffset = IntOffset.Zero, filterQuality = FilterQuality.Medium)
     if (selected != null) {
@@ -138,11 +157,41 @@ internal fun DrawScope.drawChessPaint(
             drawPath(squareOutlines[square], Color(0xA5EFE6C0), style = Stroke(0.45f))
         }
     }
-    for (man in men) {
-        if (man.square != selected || dragFoot == null) man.draw(this, picture.pieces, man.foot)
+    if (slide != null) {
+        drawPaintedSlide(picture.pieces, slide)
+    } else {
+        for (man in men) {
+            if (man.square != selected || dragFoot == null) man.draw(this, picture.pieces, man.foot)
+        }
+        if (dragFoot != null) men.firstOrNull { it.square == selected }?.draw(this, picture.pieces, dragFoot)
     }
-    if (dragFoot != null) men.firstOrNull { it.square == selected }?.draw(this, picture.pieces, dragFoot)
     clipPath(cup) { drawImage(picture.plate, dstOffset = IntOffset.Zero, filterQuality = FilterQuality.Medium) }
+    if (hintSquare != null) {
+        val outline = squareOutlines[hintSquare]
+        drawPath(outline, Color(0x65F5B846))
+        drawPath(outline, Color(0xFF4A2D0B), style = Stroke(1.65f))
+        drawPath(outline, Color(0xFFFFD768), style = Stroke(0.85f))
+    }
+}
+
+private fun DrawScope.drawPaintedSlide(atlas: ImageBitmap, slide: PaintedSlide) {
+    val progress = slide.progress.value.coerceIn(0f, 1f)
+    if (progress == 1f) {
+        for (man in slide.after) man.draw(this, atlas, man.foot)
+        return
+    }
+    val foot = slide.start + (slide.destination.foot - slide.start) * progress
+    val scale = lerp(slide.moving.scale, slide.destinationScale, progress)
+    var drewMoving = false
+    for (man in slide.before) {
+        if (man.square == slide.moving.square) continue
+        if (!drewMoving && man.foot.y > foot.y) {
+            slide.moving.draw(this, atlas, foot, scale)
+            drewMoving = true
+        }
+        man.draw(this, atlas, man.foot)
+    }
+    if (!drewMoving) slide.moving.draw(this, atlas, foot, scale)
 }
 
 // The sides of the original photograph inside its black-and-gold studio frame.
@@ -157,6 +206,7 @@ internal fun DrawScope.drawChessFrame(picture: ScenePicture, frame: Matrix, posi
 internal fun DrawScope.drawChessFrame(
     picture: ScenePicture, frame: Matrix, men: List<PlacedChessman>,
     selected: Int? = null, destinations: Set<Int> = emptySet(), dragFoot: Offset? = null,
+    slide: PaintedSlide? = null, hintSquare: Int? = null,
 ) {
     withTransform({ transform(frame) }) {
         drawImage(picture.atlas, srcOffset = picture.origin, srcSize = picture.size,
@@ -164,6 +214,6 @@ internal fun DrawScope.drawChessFrame(
         withTransform({
             translate(chessPhotoInFrame.left, chessPhotoInFrame.top)
             scale(chessPhotoInFrame.width / PHOTO_W, chessPhotoInFrame.height / PHOTO_H, Offset.Zero)
-        }) { drawChessPaint(picture, men, selected, destinations, dragFoot) }
+        }) { drawChessPaint(picture, men, selected, destinations, dragFoot, slide, hintSquare) }
     }
 }

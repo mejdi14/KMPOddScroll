@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.kmp_odd_scroll.showcase.internal.lerp
 import com.example.kmp_odd_scroll.showcase.internal.smoothstep
+import kotlinx.coroutines.delay
 import kotlin.math.min
 
 private val Table = Color(0xFF241B16)
@@ -101,7 +102,7 @@ internal fun InsideChessPainting(
     picture: ScenePicture,
     entry: List<Offset>,
     position: ChessPosition,
-    onMove: (ChessPosition) -> Unit,
+    onMove: (ChessPosition, ChessPosition) -> Boolean,
     returnToStudio: () -> Unit,
 ) {
     val travel = remember { Animatable(0f) }
@@ -124,11 +125,45 @@ internal fun InsideChessPainting(
     var viewport by remember { mutableStateOf(IntSize.Zero) }
     val camera = remember(viewport) { ChessCloseUp(viewport) }
 
+    var slide by remember { mutableStateOf<PaintedSlide?>(null) }
+    val ended = position.status == ChessStatus.CHECKMATE || position.status == ChessStatus.STALEMATE
+    val whiteCanMove = playing && !ended && position.turn == ChessSide.WHITE && slide == null
+    val hint = remember(position) { position.winningHint() }
+    var showHint by remember(position) { mutableStateOf(false) }
+
+    fun playMove(from: Int, to: Int, releasedAt: Offset? = null): Boolean {
+        if (leaving || slide != null) return false
+        val next = position.move(from, to) ?: return false
+        val moving = men.first { it.square == from }
+        if (!move(position, next)) return false
+        slide = PaintedSlide(next, men, moving, PlacedChessman(to, checkNotNull(next[to])), releasedAt ?: moving.foot)
+        return true
+    }
+
     fun activate(square: Int?) {
+        if (!whiteCanMove) return
         val from = selected
-        val next = if (from != null && square != null) position.move(from, square) else null
-        if (next != null) move(next)
-        else selected = square?.takeIf { it != from && position[it]?.side == position.turn }
+        if (from != null && square != null && playMove(from, square)) return
+        selected = square?.takeIf { it != from && position[it]?.side == ChessSide.WHITE }
+    }
+
+    // Commit on release so exiting during a slide preserves the move. A pending
+    // Black turn resumes after the camera has returned to the painted board.
+    LaunchedEffect(playing, position) {
+        if (!playing) {
+            slide = null
+            return@LaunchedEffect
+        }
+        slide?.let { motion ->
+            if (motion.result === position) {
+                motion.progress.animateTo(1f, tween(480))
+            }
+            if (slide === motion) slide = null
+        }
+        if (position.turn == ChessSide.BLACK && !ended) {
+            delay(450)
+            position.blackReply()?.let { reply -> playMove(reply.from, reply.to) }
+        }
     }
 
     val side = if (position.turn == ChessSide.WHITE) "White" else "Black"
@@ -138,6 +173,10 @@ internal fun InsideChessPainting(
         ChessStatus.CHECKMATE -> if (position.turn == ChessSide.WHITE) "Checkmate · Black wins" else "Checkmate · White wins"
         ChessStatus.STALEMATE -> "Stalemate · Draw"
     }
+    val hintText = hint?.let {
+        val name = position[it.from]?.kind?.name?.lowercase()?.replaceFirstChar { c -> c.uppercase() }
+        "$name ${squareName(it.from)} → ${squareName(it.to)}"
+    }
     val original = remember { ChessPosition.initial() }
     val atStart = position.turn == ChessSide.WHITE && men.size == 8 && men.all { it.piece == original[it.square] }
 
@@ -146,7 +185,9 @@ internal fun InsideChessPainting(
             .semantics {
                 if (playing) {
                     contentDescription = "Painted chessboard. $status."
-                    customActions = men.filter { it.piece.side == position.turn }.map { man ->
+                }
+                if (whiteCanMove) {
+                    customActions = men.filter { it.piece.side == ChessSide.WHITE }.map { man ->
                         CustomAccessibilityAction("Select ${man.piece.kind.name.lowercase()} on ${squareName(man.square)}") {
                             selected = man.square
                             true
@@ -156,8 +197,8 @@ internal fun InsideChessPainting(
                     }
                 }
             }
-            .pointerInput(camera, playing, position) {
-                if (!playing) {
+            .pointerInput(camera, whiteCanMove, position) {
+                if (!whiteCanMove) {
                     awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } }
                     return@pointerInput
                 }
@@ -168,7 +209,7 @@ internal fun InsideChessPainting(
                     // Pick the topmost silhouette first. Its crown can be several ranks above its foot.
                     val hit = men.asReversed().firstOrNull { it.covers(start, silhouettes) }
                     val square = hit?.square ?: paintedSquare(start)
-                    val held = men.firstOrNull { it.square == square && it.piece.side == position.turn }
+                    val held = men.firstOrNull { it.square == square && it.piece.side == ChessSide.WHITE }
                     var dragged = false
                     try {
                         while (true) {
@@ -191,9 +232,10 @@ internal fun InsideChessPainting(
                                     })
                                 } else if (held != null && foot != null) {
                                     val landing = held.squareCenter + (point - start)
-                                    val drop = paintedSquare(landing)?.let { position.move(held.square, it) }
-                                        ?: paintedSquare(point)?.let { position.move(held.square, it) }
-                                    drop?.let(move)
+                                    val target = paintedSquare(landing)
+                                    if (target == null || !playMove(held.square, target, foot)) {
+                                        paintedSquare(point)?.let { playMove(held.square, it, foot) }
+                                    }
                                 }
                                 pointer.consume()
                                 break
@@ -214,14 +256,29 @@ internal fun InsideChessPainting(
             drawRect(Table, alpha = smoothstep(0f, 0.50f, progress))
             camera.placeFrame(entry, progress)
             drawChessFrame(picture, camera.matrix, men,
-                if (playing) selected else null, if (playing) targets else emptySet(), dragFoot)
+                if (whiteCanMove) selected else null, if (whiteCanMove) targets else emptySet(), dragFoot,
+                slide = slide?.takeIf { playing && it.result === position },
+                hintSquare = if (whiteCanMove && showHint && selected == hint?.from) hint?.to else null)
         }
         if (playing) {
-            ChessCaption(if (atStart) "White to move · Mate in three" else status,
-                Modifier.align(Alignment.TopCenter).padding(top = 16.dp))
+            val captionText = when {
+                slide?.moving?.piece?.side == ChessSide.BLACK -> "Black moves"
+                position.turn == ChessSide.BLACK && !ended -> "Black to move"
+                whiteCanMove && showHint && hintText != null -> hintText
+                whiteCanMove && hint != null -> if (atStart) "White to mate in three · Hint" else "$status · Hint"
+                else -> status
+            }
+            ChessCaption(captionText, Modifier.align(Alignment.TopCenter).padding(top = 16.dp),
+                if (whiteCanMove && hint != null) ({
+                    selected = hint.from
+                    showHint = true
+                }) else null)
             ChessCaption("‹  Studio", Modifier.align(Alignment.BottomStart).padding(16.dp)) { leaving = true }
             if (!atStart) {
-                ChessCaption("Reset puzzle", Modifier.align(Alignment.BottomEnd).padding(16.dp)) { move(original) }
+                ChessCaption("Reset puzzle", Modifier.align(Alignment.BottomEnd).padding(16.dp)) {
+                    slide = null
+                    move(position, original)
+                }
             }
         }
     }

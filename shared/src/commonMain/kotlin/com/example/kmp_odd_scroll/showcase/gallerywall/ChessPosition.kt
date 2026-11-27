@@ -15,6 +15,8 @@ internal enum class ChessKind { PAWN, KNIGHT, BISHOP, ROOK, QUEEN, KING }
 
 internal data class ChessPiece(val side: ChessSide, val kind: ChessKind, val id: Int)
 
+internal data class ChessMove(val from: Int, val to: Int)
+
 // Corners of the checker grid in the 508 × 604 painting, clockwise from a8.
 internal val paintedGridCorners = floatArrayOf(361.6f, 352.9f, 322.8f, 410.3f, 197f, 387.5f, 259.8f, 341.3f)
 
@@ -46,6 +48,49 @@ internal class ChessPosition private constructor(
 
     fun move(from: Int, to: Int): ChessPosition? =
         if (isLegal(from, to)) movePiece(from, to) else null
+
+    fun winningHint(): ChessMove? =
+        if (turn == ChessSide.WHITE) solutionMove() else null
+
+    fun blackReply(): ChessMove? {
+        if (turn != ChessSide.BLACK) return null
+        solutionMove()?.let { return it }
+        var bestMove: ChessMove? = null
+        var bestScore = Int.MIN_VALUE
+        for (from in squares.indices) {
+            val piece = squares[from] ?: continue
+            if (piece.side != turn) continue
+            for (to in squares.indices) {
+                val next = move(from, to) ?: continue
+                val givesCheck = next.kingIsAttacked(ChessSide.WHITE)
+                if (givesCheck && next.status == ChessStatus.CHECKMATE) return ChessMove(from, to)
+                val capture = if (piece.kind == ChessKind.PAWN && to == enPassant) {
+                    ChessKind.PAWN
+                } else {
+                    squares[to]?.kind
+                }
+                val captureValue = when (capture) {
+                    ChessKind.PAWN -> 1
+                    ChessKind.BISHOP, ChessKind.KNIGHT -> 3
+                    ChessKind.ROOK -> 5
+                    ChessKind.QUEEN -> 9
+                    else -> 0
+                }
+                val promotionValue = if (piece.kind == ChessKind.PAWN && next[to]?.kind == ChessKind.QUEEN) 8 else 0
+                val score = (captureValue + promotionValue) * 2 + if (givesCheck) 1 else 0
+                if (score > bestScore) {
+                    bestMove = ChessMove(from, to)
+                    bestScore = score
+                }
+            }
+        }
+        return bestMove
+    }
+
+    private fun solutionMove(): ChessMove? = solution.firstOrNull { (position, _) ->
+        turn == position.turn && squares == position.squares &&
+            castlingRooks == position.castlingRooks && enPassant == position.enPassant
+    }?.second
 
     private fun isLegal(from: Int, to: Int): Boolean {
         val piece = get(from) ?: return false
@@ -143,6 +188,22 @@ internal class ChessPosition private constructor(
     }
 
     companion object {
+        private val solution by lazy {
+            val moves = listOf(
+                ChessMove(4, 32), // Qa4
+                ChessMove(57, 58), // Kc1
+                ChessMove(32, 18), // Qc6+
+                ChessMove(58, 57), // Kb1
+                ChessMove(18, 63), // Qh1#
+            )
+            var position = initial()
+            moves.map { move ->
+                val before = position
+                position = checkNotNull(position.move(move.from, move.to))
+                before to move
+            }
+        }
+
         fun initial(): ChessPosition {
             // Hermann von Gottschall's problem 4874 (1881), as shown in the painting.
             val squares = List(64) { square ->
