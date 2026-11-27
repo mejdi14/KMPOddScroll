@@ -58,7 +58,7 @@ internal class ChessRoomViews(
     val forward: ImageBitmap,
     val right: ImageBitmap,
     val board: ImageBitmap,
-    val musicians: ImageBitmap?,
+    val musicians: ImageBitmap,
 )
 
 // Measured in the full forward study. The board patch uses this same registration.
@@ -66,8 +66,8 @@ private val roomGrid = floatArrayOf(681f, 773f, 924f, 773f, 944f, 906f, 656f, 90
 private val roomBoardArea = Rect(638f, 724f, 968f, 923f)
 private val roomBoardPatch = Rect(638f, 735f, 968f, 923f)
 private const val SIDE_VIEW = 0.62f
-private val forwardPortrait = listOf(Offset(1452f, 58f), Offset(1497f, 42f), Offset(1505f, 161f), Offset(1458f, 162f))
-private val rightPortrait = listOf(Offset(218f, 127f), Offset(318f, 115f), Offset(321f, 286f), Offset(223f, 286f))
+// Inner edge of the gilt frame in the 1536 × 1024 fireplace study (chess_room_views.py).
+private val musiciansOnRightWall = Rect(575f, 57f, 785f, 363f)
 
 private class RoomBoardProjection {
     private val paintToRoom = Matrix().apply {
@@ -96,39 +96,6 @@ private class RoomBoardProjection {
     fun toPaint(screen: Offset): Offset = screenToPaint.map(screen)
 }
 
-private class RoomPortrait {
-    private val matrix = Matrix()
-    private val inverse = Matrix()
-    private val quad = FloatArray(8)
-    private var imageBounds = Rect.Zero
-    var corners: List<Offset>? = null
-        private set
-
-    fun hit(position: Offset): List<Offset>? =
-        corners?.takeIf { imageBounds.contains(inverse.map(position)) }
-
-    fun DrawScope.draw(image: ImageBitmap, frame: List<Offset>, alpha: Float, interactive: Boolean) {
-        for (i in frame.indices) {
-            quad[i * 2] = frame[i].x
-            quad[i * 2 + 1] = frame[i].y
-        }
-        imageBounds = Rect(0f, 0f, image.width.toFloat(), image.height.toFloat())
-        if (!quadMatrix(quad, imageBounds.width, imageBounds.height, matrix)) return
-        withTransform({ transform(matrix) }) {
-            drawImage(image, dstSize = IntSize(image.width, image.height), alpha = alpha, filterQuality = FilterQuality.Medium)
-        }
-        if (interactive) {
-            inverse.setFrom(matrix)
-            inverse.invert()
-            corners = frame.takeIf { size.toRect().contains((frame[0] + frame[2]) / 2f) }
-        }
-    }
-
-    fun clear() {
-        corners = null
-    }
-}
-
 private fun roomBounds(image: ImageBitmap, viewport: Size, aimX: Float, aimY: Float, overscan: Float = 1f): Rect {
     val scale = maxOf(viewport.width / image.width, viewport.height / image.height) * overscan
     val width = image.width * scale
@@ -141,8 +108,7 @@ private fun roomBounds(image: ImageBitmap, viewport: Size, aimX: Float, aimY: Fl
 private fun Rect.mapPixel(point: Offset, image: ImageBitmap): Offset =
     Offset(left + point.x * width / image.width, top + point.y * height / image.height)
 
-private fun Rect.mapPixels(points: List<Offset>, image: ImageBitmap): List<Offset> =
-    points.map { mapPixel(it, image) }
+private fun Rect.pictureCorners() = listOf(topLeft, topRight, bottomRight, bottomLeft)
 
 private fun blendBounds(a: Rect, b: Rect, fraction: Float) = Rect(
     lerp(a.left, b.left, fraction), lerp(a.top, b.top, fraction),
@@ -182,7 +148,7 @@ internal fun InsideChessRoom(
     returnToStudio: () -> Unit,
 ) {
     val projection = remember { RoomBoardProjection() }
-    val portrait = remember { RoomPortrait() }
+    var portraitBounds by remember { mutableStateOf<Rect?>(null) }
     val fadePaint = remember { Paint() }
     val men = remember(position) { position.paintOrder() }
     val silhouettes = remember(picture) { ChessSilhouettes(picture.pieces) }
@@ -234,7 +200,7 @@ internal fun InsideChessRoom(
         PaintingEntry(viewport, musiciansCanvas, Rect(Offset.Zero, musiciansCanvas), musiciansCanvas)
     }
     var boardVisible by remember { mutableStateOf(false) }
-    var portraitVisible by remember { mutableStateOf(false) }
+    val portraitVisible by remember { derivedStateOf { portraitBounds != null } }
 
     fun turn(delta: Float) {
         look = (look + delta).coerceIn(-1f, 1f)
@@ -242,9 +208,9 @@ internal fun InsideChessRoom(
     }
 
     fun enterMusicians(tap: Offset? = null): Boolean {
-        if (!exploring || !portraitVisible) return false
-        val frame = if (tap == null) portrait.corners else portrait.hit(tap)
-        return visit.enter(frame, viewport)
+        val frame = portraitBounds ?: return false
+        if (!exploring || (tap != null && !frame.contains(tap))) return false
+        return visit.enter(frame.pictureCorners(), viewport)
     }
 
     fun openBoard(tap: Offset? = null): Boolean {
@@ -306,7 +272,7 @@ internal fun InsideChessRoom(
                     }
                 }) {
                 if (viewport == IntSize.Zero) return@Canvas
-                visit.draw(this, musicEntry, viewport, { portrait.corners }) {
+                visit.draw(this, musicEntry, viewport, { portraitBounds?.pictureCorners() }) {
                     entry.draw(this, travel.value) { _, walk ->
                         val step = smoothstep(0f, 1f, focus.value) * walk
                         val direction = heading.value * walk * (1f - step)
@@ -335,11 +301,17 @@ internal fun InsideChessRoom(
                         val sideTravel = smoothstep(0.55f, 1f, angle)
                         val relativeAspect = (size.width / size.height) / (side.width.toFloat() / side.height)
                         val wide = smoothstep(0.80f, 1.05f, relativeAspect)
-                        val sideAim = if (lookingRight) lerp(0.20f, 0.62f, sideTravel) else lerp(0.80f, 0.47f, sideTravel)
+                        val portraitX = musiciansOnRightWall.center.x / views.right.width
+                        val sideAim = if (lookingRight) lerp(portraitX - 0.04f, portraitX + 0.025f, sideTravel)
+                                      else lerp(0.80f, 0.47f, sideTravel)
                         val sideX = lerp(sideAim, 0.5f + direction * 0.052f, wide)
-                        val sideBounds = roomBounds(side, size, sideX, 0.5f, lerp(1f, 1.12f, wide))
+                        val sideY = if (lookingRight) musiciansOnRightWall.center.y / side.height else 0.5f
+                        val sideBounds = roomBounds(side, size, sideX, sideY, lerp(1f, 1.12f, wide))
+                        val frame = Rect(
+                            sideBounds.mapPixel(musiciansOnRightWall.topLeft, side),
+                            sideBounds.mapPixel(musiciansOnRightWall.bottomRight, side),
+                        )
 
-                        portrait.clear()
                         if (roomAlpha < 1f) {
                             val opening = entry.opening(travel.value)
                             withTransform({
@@ -370,25 +342,19 @@ internal fun InsideChessRoom(
                                         }
                                     }
                                 }
-                                if (views.musicians != null) {
-                                    with(portrait) {
-                                        draw(views.musicians, forward.mapPixels(forwardPortrait, views.forward), 1f, sideAlpha < 0.5f)
-                                    }
-                                }
                             }
                             if (sideAlpha > 0f) {
                                 drawStudy(side, sideBounds, sideAlpha)
-                                if (lookingRight && views.musicians != null) {
-                                    with(portrait) {
-                                        draw(views.musicians, sideBounds.mapPixels(rightPortrait, side), sideAlpha, sideAlpha >= 0.5f)
-                                    }
-                                }
+                                // Use the full reproduction as the camera approaches the framed canvas.
+                                if (lookingRight && visit.active) drawStudy(views.musicians, frame, sideAlpha)
                             }
                         }
 
                         val boardCenter = forward.mapPixel(roomBoardArea.center, views.forward)
                         boardVisible = sideAlpha < 0.5f && size.toRect().contains(boardCenter)
-                        portraitVisible = portrait.corners != null
+                        portraitBounds = frame.takeIf {
+                            lookingRight && sideAlpha >= 0.5f && size.toRect().contains(it.center)
+                        }
                     }
                 }
             }

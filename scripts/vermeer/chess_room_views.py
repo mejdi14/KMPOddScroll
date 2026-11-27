@@ -14,6 +14,14 @@ DRAW = Path(__file__).resolve().parents[2] / "shared/src/commonMain/composeResou
 PAINTED_GRID = ((770, 866), (1131, 866), (1154, 1078), (725, 1084))
 ROOM_GRID = ((681, 773), (924, 773), (944, 906), (656, 906))
 PATCH = (638, 735, 968, 923)
+MUSICIANS_CANVAS = (575, 57, 785, 363)
+PORTRAIT_OPENING = ((224, 126), (319, 119), (322, 281), (225, 284))
+PORTRAIT_FRAME = (
+    (189, 96), (198, 92), (245, 90), (255, 84), (268, 82), (279, 88),
+    (309, 85), (322, 79), (337, 79), (345, 81), (349, 110),
+    (352, 306), (350, 314), (191, 315), (186, 309), (188, 225),
+    (184, 205), (187, 188), (188, 142), (185, 112),
+)
 
 
 def perspective(source, target):
@@ -46,6 +54,43 @@ def board_patch(plate):
     return board
 
 
+def hang_musicians(room, painting):
+    left, top, right, bottom = MUSICIANS_CANVAS
+    border = 22
+    width, height = right - left + 2 * border, bottom - top + 2 * border
+
+    # Reuse the room's gilded carving, with shallow moulding around the larger canvas.
+    mask = Image.new("L", room.size)
+    ImageDraw.Draw(mask).polygon(PORTRAIT_FRAME, fill=255)
+    frame = room.convert("RGBA")
+    frame.putalpha(mask.filter(ImageFilter.GaussianBlur(0.55)))
+    opening = ((48, 49), (144, 49), (144, 210), (48, 210))
+    frame = frame.transform((192, 249), Image.Transform.PERSPECTIVE,
+                            perspective(PORTRAIT_OPENING, opening), Image.Resampling.BICUBIC)
+
+    mounted = Image.new("RGBA", (width, height))
+    source_x = (0, 48, 144, frame.width)
+    source_y = (0, 49, 210, frame.height)
+    target_x = (0, border, width - border, width)
+    target_y = (0, border, height - border, height)
+    for row in range(3):
+        for column in range(3):
+            box = (target_x[column], target_y[row], target_x[column + 1], target_y[row + 1])
+            if (row, column) == (1, 1):
+                tile = painting
+            else:
+                tile = frame.crop((source_x[column], source_y[row],
+                                   source_x[column + 1], source_y[row + 1]))
+            mounted.paste(tile.resize((box[2] - box[0], box[3] - box[1]),
+                                      Image.Resampling.LANCZOS), box)
+
+    shadow = Image.new("L", room.size)
+    shadow.paste(mounted.getchannel("A"), (left - border + 4, top - border + 5))
+    room.paste((36, 24, 15), mask=shadow.filter(ImageFilter.GaussianBlur(4)).point(lambda a: a * .45))
+    room.paste(mounted, (left - border, top - border), mounted)
+    return room
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for view in ("front", "left", "right"):
@@ -55,7 +100,11 @@ def main():
         with Image.open(getattr(args, view)) as image:
             if image.size != size:
                 parser.error(f"{view} view must be {size[0]} × {size[1]} pixels")
-            image.convert("RGB").save(DRAW / f"museum_chess_room_{view}.webp", quality=94, method=6)
+            room = image.convert("RGB")
+            if view == "right":
+                with Image.open(DRAW / "musicians_portrait.webp") as painting:
+                    hang_musicians(room, painting.convert("RGB"))
+            room.save(DRAW / f"museum_chess_room_{view}.webp", quality=94, method=6)
 
     with Image.open(DRAW / "museum_chess_plate.webp") as image:
         board_patch(image.convert("RGB")).save(DRAW / "museum_chess_room_board.webp", lossless=True, method=6)

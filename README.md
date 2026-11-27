@@ -223,8 +223,8 @@ move. Your position follows you back to the chess room and into the frame in
 the studio.
 [Painting reproduction via Wikimedia Commons](https://commons.wikimedia.org/wiki/File%3AThe_Chess_Players%2C_John_Lavery_%281929%29.jpg).
 
-On the right wall of the chess room, tap Osman Hamdi Bey’s *Two Musician Girls*
-to step inside. The view faces the musicians as they play an original tanbur
+On the right wall of the chess room, Osman Hamdi Bey’s *Two Musician Girls*
+hangs between the armchair and the fireplace. Tap the painting to step inside. The view faces the musicians as they play an original tanbur
 and tambourine duet. The seated player lifts her tambourine from the rug on
 the opening phrase. She supports its lower rim with one hand and alternates
 skin strikes, rim taps and shakes. ImageGen supplied the raised playing pose,
