@@ -11,15 +11,22 @@ import androidx.compose.ui.graphics.VertexMode
 import androidx.compose.ui.graphics.Vertices
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.unit.IntRect
 
 /** A cropped piece of paint with registration in the full portrait and fixed texture coordinates. */
-internal class PaintedMesh(image: ImageBitmap, left: Int, top: Int, spacing: Int) {
-    private val cols = (image.width + spacing - 1) / spacing
-    private val rows = (image.height + spacing - 1) / spacing
-    private val uv = List((cols + 1) * (rows + 1)) { i ->
-        Offset((i % (cols + 1)) * image.width.toFloat() / cols, (i / (cols + 1)) * image.height.toFloat() / rows)
+internal class PaintedMesh(
+    image: ImageBitmap, left: Int, top: Int, spacing: Int,
+    source: IntRect = IntRect(0, 0, image.width, image.height),
+) {
+    private val cols = (source.width + spacing - 1) / spacing
+    private val rows = (source.height + spacing - 1) / spacing
+    val points = List((cols + 1) * (rows + 1)) { i ->
+        Offset(
+            left + (i % (cols + 1)) * source.width.toFloat() / cols,
+            top + (i / (cols + 1)) * source.height.toFloat() / rows,
+        )
     }
-    val points = uv.map { Offset(left + it.x, top + it.y) }
+    private val uv = points.map { Offset(it.x - left + source.left, it.y - top + source.top) }
     private val vertices = Vertices(VertexMode.Triangles, points, uv, List(uv.size) { Color.White }, buildList {
         repeat(rows) { row ->
             repeat(cols) { col ->

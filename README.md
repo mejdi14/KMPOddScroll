@@ -231,7 +231,9 @@ tambourine duet. The seated player lifts her tambourine from the rug on the
 opening phrase. She supports its lower rim with one hand and alternates
 skin strikes, rim taps and shakes. ImageGen supplied the raised playing pose,
 the fabric revealed by the lift and the courtyard illustration.
-Choose **‹ Chess room** to return to the board.
+Choose **Look up** or drag the view down to see the women on the balcony
+cheer and toss handfuls of pink petals. Look down to follow the petals as
+they flutter over the duet. Choose **‹ Chess room** to return to the board.
 [Supplied reproduction via Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Osman_Hamdi_Bey_-_Two_Musician_Girls_-_Google_Art_Project.jpg) · [Duet close-up](media/two-musician-girls.mp4).
 
 On the door wall, a celestial globe

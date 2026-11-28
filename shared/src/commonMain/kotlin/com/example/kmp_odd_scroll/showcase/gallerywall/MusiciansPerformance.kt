@@ -185,7 +185,8 @@ private class PortraitBackdrop(room: ImageBitmap) {
 }
 
 internal class MusiciansPerformance(
-    private val courtyard: ImageBitmap, room: ImageBitmap, figures: ImageBitmap, pick: ImageBitmap, fret: ImageBitmap,
+    private val courtyard: ImageBitmap, private val audience: BalconyAudience,
+    room: ImageBitmap, figures: ImageBitmap, pick: ImageBitmap, fret: ImageBitmap,
     private val tambourine: TambourinePlayer, score: String,
 ) {
     private val pose = Duet(score)
@@ -197,31 +198,43 @@ internal class MusiciansPerformance(
     private val nearShoulder = Joint(479f, 701f)
     private val farShoulder = Joint(430f, 693f)
     private val backdrop = PortraitBackdrop(room)
+    private val petals = CourtyardPetals()
     private val courtyardSize = IntSize(courtyard.width, courtyard.height)
 
-    fun draw(scope: DrawScope, aperture: Rect, walk: Float, seconds: Double, entrySeconds: Float) = with(scope) {
+    fun draw(
+        scope: DrawScope, aperture: Rect, walk: Float, seconds: Double, entrySeconds: Float,
+        balconyLook: Float, audienceSeconds: Double,
+    ) = with(scope) {
         val fit = minOf(size.width / courtyard.width, size.height / courtyard.height)
-        val courtyardOrigin = size.center - Offset(courtyard.width * fit, courtyard.height * fit) / 2f
-        val portraitOrigin = courtyardOrigin + portraitInCourtyard * fit
-        val scale = lerp(aperture.width / musiciansCanvas.width, fit * PORTRAIT_SCALE, walk)
+        val overview = size.center - Offset(courtyard.width * fit, courtyard.height * fit) / 2f
+        // Frame both throwing hands when looking up. Keep the roofline inside the top edge on phones.
+        val balconyScale = minOf(size.width / 560f, size.height / 360f)
+        val balconyX = (size.width - courtyard.width * balconyScale) / 2f
+        val balconyY = (size.center.y - 221f * balconyScale).coerceAtMost(0f)
+        val insideScale = lerp(fit, balconyScale, balconyLook)
+        val entryScale = aperture.width / (musiciansCanvas.width * PORTRAIT_SCALE)
+        val entry = aperture.topLeft - portraitInCourtyard * entryScale
+        val x = lerp(entry.x, lerp(overview.x, balconyX, balconyLook), walk)
+        val y = lerp(entry.y, lerp(overview.y, balconyY, balconyLook), walk)
+        val scale = lerp(entryScale, insideScale, walk)
         pose.update(seconds, smoothstep(0f, .55f, walk))
         drawRect(Color(0xFF181512))
         withTransform({
-            translate(lerp(aperture.left, portraitOrigin.x, walk), lerp(aperture.top, portraitOrigin.y, walk))
+            translate(x, y)
             scale(scale, scale, Offset.Zero)
         }) {
+            drawImage(courtyard, dstSize = courtyardSize, filterQuality = FilterQuality.Medium)
+            if (audienceSeconds >= 0.0) audience.draw(this, audienceSeconds)
             withTransform({
-                scale(1f / PORTRAIT_SCALE, 1f / PORTRAIT_SCALE, Offset.Zero)
-                translate(-portraitInCourtyard.x, -portraitInCourtyard.y)
+                translate(portraitInCourtyard.x, portraitInCourtyard.y)
+                scale(PORTRAIT_SCALE, PORTRAIT_SCALE, Offset.Zero)
             }) {
-                drawImage(courtyard, dstSize = courtyardSize, filterQuality = FilterQuality.Medium)
+                backdrop.draw(this, walk)
+                parts.forEach { it.draw(this, pose, walk) }
+                val rise = minOf(smoothstep(.84f, 2.11f, entrySeconds), smoothstep(0f, .94f, walk))
+                tambourine.draw(this, rise, pose.beat, nearShoulder.displacement(pose, walk), farShoulder.displacement(pose, walk))
             }
-            backdrop.draw(this, walk)
-            parts.forEach { it.draw(this, pose, walk) }
-            // The instrument stays in her hands when the score loops. On exit it returns
-            // to the painted pose before the portal closes around the original portrait.
-            val rise = minOf(smoothstep(.84f, 2.11f, entrySeconds), smoothstep(0f, .94f, walk))
-            tambourine.draw(this, rise, pose.beat, nearShoulder.displacement(pose, walk), farShoulder.displacement(pose, walk))
+            if (audienceSeconds >= 0.0) petals.draw(this, audienceSeconds, smoothstep(.25f, .85f, walk))
         }
     }
 }

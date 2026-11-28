@@ -5,6 +5,7 @@ import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableDoubleStateOf
@@ -16,6 +17,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.unit.IntSize
 import kmpoddscroll.shared.generated.resources.Res
+import kmpoddscroll.shared.generated.resources.musicians_balcony
 import kmpoddscroll.shared.generated.resources.musicians_courtyard
 import kmpoddscroll.shared.generated.resources.musicians_figures
 import kmpoddscroll.shared.generated.resources.musicians_fret
@@ -36,6 +38,7 @@ import org.jetbrains.compose.resources.decodeToImageBitmap
 import org.jetbrains.compose.resources.getDrawableResourceBytes
 import org.jetbrains.compose.resources.getSystemResourceEnvironment
 import kotlin.math.abs
+import kotlin.math.exp
 
 internal class MusiciansVisit(private val sound: MusiciansSound) {
     var performance by mutableStateOf<MusiciansPerformance?>(null)
@@ -44,14 +47,29 @@ internal class MusiciansVisit(private val sound: MusiciansSound) {
     private val travel = Animatable(0f)
     private var seconds by mutableDoubleStateOf(0.0)
     private var entrySeconds by mutableFloatStateOf(0f)
+    var balconyTarget by mutableFloatStateOf(0f)
+        private set
+    private var balconyLook by mutableFloatStateOf(0f)
+    private var audienceSeconds by mutableDoubleStateOf(-1.0)
     var entering by mutableStateOf(false)
         private set
     val active get() = corners != null
+
+    val canLook by derivedStateOf { entering && travel.value == 1f }
+
+    fun lookAtBalcony(amount: Float) {
+        if (!canLook) return
+        balconyTarget = amount.coerceIn(0f, 1f)
+        if (audienceSeconds < 0.0 && balconyTarget > .025f) audienceSeconds = 0.0
+    }
 
     fun enter(frame: List<Offset>?, viewport: IntSize): Boolean {
         if (frame == null || active || performance == null || viewport == IntSize.Zero) return false
         registerFrame(frame, viewport)
         seconds = 0.0
+        balconyTarget = 0f
+        balconyLook = 0f
+        audienceSeconds = -1.0
         entrySeconds = 0f
         entering = true
         sound.play()
@@ -79,7 +97,11 @@ internal class MusiciansVisit(private val sound: MusiciansSound) {
         var previous = withFrameNanos { it }
         while (true) {
             withFrameNanos { frame ->
-                seconds = sound.positionSeconds() ?: (seconds + (frame - previous) / 1e9)
+                val dt = (frame - previous) / 1e9
+                seconds = sound.positionSeconds() ?: (seconds + dt)
+                // Petals already in the air keep falling when the duet loops or the gaze returns.
+                if (audienceSeconds >= 0.0) audienceSeconds += dt
+                balconyLook += (balconyTarget - balconyLook) * (1.0 - exp(-dt * 10.0)).toFloat()
                 entrySeconds = maxOf(entrySeconds, seconds.toFloat()).coerceAtMost(3f)
                 previous = frame
             }
@@ -101,7 +123,9 @@ internal class MusiciansVisit(private val sound: MusiciansSound) {
         }
         val opening = corners ?: return
         portal.drawOuter(scope, opening, travel.value, drawChess)
-        portal.draw(scope, travel.value) { photo, walk -> performance?.draw(this, photo, walk, seconds, entrySeconds) }
+        portal.draw(scope, travel.value) { photo, walk ->
+            performance?.draw(this, photo, walk, seconds, entrySeconds, balconyLook, audienceSeconds)
+        }
     }
 }
 
@@ -119,6 +143,7 @@ internal fun rememberMusiciansVisit(): MusiciansVisit {
                 withContext(Dispatchers.Default) { bytes.decodeToImageBitmap() }
             }
             val courtyard = load(Res.drawable.musicians_courtyard)
+            val balcony = load(Res.drawable.musicians_balcony)
             val room = load(Res.drawable.musicians_room)
             val figures = load(Res.drawable.musicians_figures)
             val pick = load(Res.drawable.musicians_pick)
@@ -131,7 +156,10 @@ internal fun rememberMusiciansVisit(): MusiciansVisit {
             val score = Res.readBytes("files/musicians_score.txt").decodeToString()
             withContext(Dispatchers.Default) {
                 val player = TambourinePlayer(restDrum.await(), restArm.await(), farArm.await(), raisedDrum.await(), nearArm.await())
-                MusiciansPerformance(courtyard.await(), room.await(), figures.await(), pick.await(), fret.await(), player, score)
+                MusiciansPerformance(
+                    courtyard.await(), BalconyAudience(balcony.await()), room.await(), figures.await(),
+                    pick.await(), fret.await(), player, score,
+                )
             }
         }
     }

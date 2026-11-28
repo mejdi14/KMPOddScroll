@@ -8,6 +8,7 @@ import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -159,6 +160,8 @@ internal fun InsideChessRoom(
     val exploring by remember(visit) {
         derivedStateOf { travel.value == 1f && !leaving && !approaching && focus.value == 0f && !visit.active }
     }
+    val canLookUp = visit.canLook
+    val lookingUp by remember(visit) { derivedStateOf { visit.balconyTarget >= .5f } }
     val playing by remember {
         derivedStateOf { !leaving && approaching && focus.value == 1f }
     }
@@ -240,7 +243,17 @@ internal fun InsideChessRoom(
                             CustomAccessibilityAction("Look right") { turn(SIDE_VIEW - look); true },
                         )
                     } else if (visit.active) {
-                        contentDescription = "Inside Two Musician Girls. Women watch from an arched balcony above a tiled courtyard as the tanbur and tambourine players perform."
+                        contentDescription = "Inside Two Musician Girls. Look up to see the balcony audience cheer and toss pink petals over the duet."
+                        if (canLookUp) customActions = listOf(
+                            CustomAccessibilityAction("Look up at the balcony") { visit.lookAtBalcony(1f); true },
+                            CustomAccessibilityAction("Look down at the musicians") { visit.lookAtBalcony(0f); true },
+                        )
+                    }
+                }
+                .pointerInput(canLookUp) {
+                    if (canLookUp) detectVerticalDragGestures { change, dy ->
+                        change.consume()
+                        visit.lookAtBalcony(visit.balconyTarget + dy * 2f / size.height)
                     }
                 }
                 .pointerInput(exploring, position) {
@@ -258,15 +271,20 @@ internal fun InsideChessRoom(
                         dragging = false
                     }
                 }
-                .pointerInput(exploring) {
-                    if (!exploring) return@pointerInput
+                .pointerInput(exploring, canLookUp) {
+                    if (!exploring && !canLookUp) return@pointerInput
                     awaitPointerEventScope {
                         while (true) {
                             val event = awaitPointerEvent()
                             if (event.type != PointerEventType.Scroll) continue
                             val change = event.changes.firstOrNull() ?: continue
-                            if (change.scrollDelta.x == 0f) continue
-                            turn(change.scrollDelta.x * 0.035f)
+                            if (canLookUp) {
+                                if (change.scrollDelta.y == 0f) continue
+                                visit.lookAtBalcony(visit.balconyTarget - change.scrollDelta.y * .075f)
+                            } else {
+                                if (change.scrollDelta.x == 0f) continue
+                                turn(change.scrollDelta.x * .035f)
+                            }
                             change.consume()
                         }
                     }
@@ -374,6 +392,11 @@ internal fun InsideChessRoom(
             }
         } else if (visit.entering) {
             ChessCaption("‹  Chess room", Modifier.align(Alignment.BottomStart).padding(16.dp), visit::leave)
+            if (canLookUp) {
+                ChessCaption(if (lookingUp) "Look down  ↓" else "Look up  ↑", Modifier.align(Alignment.BottomEnd).padding(16.dp)) {
+                    visit.lookAtBalcony(if (lookingUp) 0f else 1f)
+                }
+            }
         }
     }
 }
