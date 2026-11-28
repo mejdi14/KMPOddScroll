@@ -215,7 +215,7 @@ Step inside to see a girl leaning against the wall beside a Delft vase, watching
 the model pose. An unfinished painting of two girls playing chess rests on the
 artist’s desk, with a silver ewer on a side table nearby. John Lavery’s
 *The Chess Players* (1929) hangs between the windows. Tap its frame to step into
-the painting facing the players. Drag to turn toward the windows or the fireplace,
+the painting facing the players. Drag to turn toward the windows or the right wall,
 or tilt up to the ceiling. The view stays where you release it. Tap the board or
 choose **Play chess** to play White in a mate-in-three puzzle set up for the demo. Tap or drag a painted piece and watch
 Black slide its reply across the board. Tap **Hint** to see the next winning
@@ -223,8 +223,8 @@ move. Your position follows you back to the chess room and into the frame in
 the studio.
 [Painting reproduction via Wikimedia Commons](https://commons.wikimedia.org/wiki/File%3AThe_Chess_Players%2C_John_Lavery_%281929%29.jpg).
 
-On the right wall of the chess room, Osman Hamdi Bey’s *Two Musician Girls*
-hangs between the armchair and the fireplace. Turn right and tap the painting
+Osman Hamdi Bey’s *Two Musician Girls* hangs on the right wall of the chess room.
+Turn right and tap the painting
 or choose **Inspect** to study it. Choose **Step inside** to enter the Ottoman
 courtyard. Women lean over the balcony above two hanging carpets and a
 blue-and-white tiled wall as the musicians play an original tanbur and
@@ -235,7 +235,7 @@ the fabric revealed by the lift and the courtyard illustration.
 Drag down to tilt your head up and see the women waving from the balcony.
 Their handfuls of rose and ochre petals flutter down toward the musicians.
 Drag sideways to follow the rail. Choose **‹ Painting** to return to the study,
-then **Chess room** to step back to the fireplace.
+then **Chess room** to return to the room.
 [Supplied reproduction via Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Osman_Hamdi_Bey_-_Two_Musician_Girls_-_Google_Art_Project.jpg) · [Duet close-up](media/two-musician-girls.mp4).
 
 On the door wall, a celestial globe

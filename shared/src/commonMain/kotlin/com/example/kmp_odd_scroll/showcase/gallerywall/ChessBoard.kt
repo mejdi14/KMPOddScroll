@@ -77,7 +77,7 @@ private fun crossing(column: Int, row: Int): Offset {
     return Offset(x, y)
 }
 
-// The room artwork is registered to these four landmarks in visual order.
+// Corners of the board in the original photograph, in visual order.
 internal val paintedGridCorners = floatArrayOf(770f, 866f, 1131f, 866f, 1154f, 1078f, 725f, 1084f)
 private val paintToGrid = Matrix().apply {
     check(quadMatrix(paintedGridCorners, 8f, 8f, this))
@@ -231,12 +231,15 @@ internal fun DrawScope.drawChessFrame(picture: ScenePicture, position: ChessPosi
 internal fun DrawScope.drawChessPhoto(picture: ScenePicture, position: ChessPosition) {
     drawImage(picture.plate, filterQuality = FilterQuality.Medium)
     if (position.isInitialArrangement) {
-        for (man in originalBoard) {
-            drawImage(picture.pieces, srcOffset = man.crop, srcSize = man.size,
-                dstOffset = man.source, dstSize = man.size,
-                filterQuality = FilterQuality.Medium)
-        }
+        drawOriginalChessmen(picture, 1f)
     } else {
         drawChessPieces(ChessPiecePaint(picture.pieces), position.paintOrder())
+    }
+}
+
+internal fun DrawScope.drawOriginalChessmen(picture: ScenePicture, alpha: Float) {
+    for (man in originalBoard) {
+        drawImage(picture.pieces, srcOffset = man.crop, srcSize = man.size,
+            dstOffset = man.source, dstSize = man.size, alpha = alpha, filterQuality = FilterQuality.Medium)
     }
 }

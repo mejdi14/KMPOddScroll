@@ -25,8 +25,6 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Paint
-import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
@@ -51,9 +49,8 @@ internal fun InsideChessRoom(
     contentColor: Color,
     returnToStudio: () -> Unit,
 ) {
-    val revealPaint = remember { Paint() }
     val room = remember(views) { ChessInterior(views) }
-    val gaze = remember { RoomGaze(-.055f, 1.29f, -.61f, .78f) }
+    val gaze = remember { RoomGaze(0f, .84f, -.55f, .60f) }
     val boardFocus = remember { Animatable(0f) }
     val portraitFocus = remember { Animatable(0f) }
     val inspection = remember { NestedPaintingInspectionState() }
@@ -136,12 +133,12 @@ internal fun InsideChessRoom(
                     if (head != null) {
                         contentDescription = if (inCourtyard)
                             "Inside Two Musician Girls. Look up at the waving women and falling petals."
-                        else "Inside The Chess Players. Look around, play chess or inspect the painting by the fireplace."
+                        else "Inside The Chess Players. Look around, play chess or inspect the painting on the right wall."
                         customActions = listOf(
                             CustomAccessibilityAction("Look forward") { head.aim(0f, head.forwardPitch); true },
                             CustomAccessibilityAction("Look left") { head.aim(-head.yawLimit, head.forwardPitch); true },
                             CustomAccessibilityAction("Look right") {
-                                if (exploring) head.aim(fireplaceYaw, .35f) else head.aim(head.yawLimit, head.direction.y)
+                                if (exploring) head.aim(musicYaw, 0f) else head.aim(head.yawLimit, head.direction.y)
                                 true
                             },
                             CustomAccessibilityAction("Look up") { head.aim(head.direction.x, head.maxPitch); true },
@@ -179,20 +176,11 @@ internal fun InsideChessRoom(
                 val depth = inspection.stepIn
                 if (depth < 1f) chessEntry.draw(this, travel.value) { photo, walk ->
                     val board = smoothstep(0f, 1f, boardFocus.value)
-                    room.place(size, photo, walk, gaze.direction, board, smoothstep(0f, 1f, portraitFocus.value), musicEntry.photo)
-                    room.draw(this, picture, position, board, drawPieces)
+                    val inspect = smoothstep(0f, 1f, portraitFocus.value)
+                    room.place(size, photo, walk, gaze.direction, board, inspect, musicEntry.photo)
+                    room.draw(this, picture, position, board, inspect, drawPieces)
                     boardVisible = room.seesBoard(size)
                     portraitVisible = room.seesMusic(size)
-                    val reveal = smoothstep(0f, .28f, walk)
-                    if (reveal < 1f) {
-                        val opening = chessEntry.opening(travel.value)
-                        withOpacity(1f - reveal, revealPaint) {
-                            withTransform({
-                                translate(opening.left, opening.top)
-                                scale(opening.width / PHOTO_W, opening.height / PHOTO_H, Offset.Zero)
-                            }) { drawChessPhoto(picture, position) }
-                        }
-                    }
                 }
                 musicEntry.stepFromStudy(this, depth, views.musicians) { photo, walk ->
                     visit.performance?.draw(this, photo, walk, visit.seconds, visit.entrySeconds,

@@ -15,27 +15,26 @@ python3 scripts/vermeer/build.py
 ```
 
 The playable chessboard uses the supplied reproduction in `art/chess-players-original.jpg`.
-The chess layer generator restores the board and prepares the piece sprites used
-to play the demo's mate-in-three puzzle.
+The chess layer generator prepares the clean board plate and piece sprites in the
+reproduction’s native coordinates for the demo’s mate-in-three puzzle.
 
 ```sh
 python3 scripts/vermeer/chess_layers.py scripts/vermeer/art/chess-players-original.jpg
 ```
 
-The framed painting opens into a room built from three supplied views. The
-front view registers the board to the players' position in Lavery's painting.
-The fireplace wall contains the frame that opens Osman Hamdi Bey’s *Two
-Musician Girls*.
-After preparing the playable board, register the 1569 × 1002 forward view and the
-1536 × 1024 left and right views. The script also projects the clean board onto
-the forward view for play.
+The framed painting opens into a room built from the 5120 × 2048 panorama
+`scripts/museum/studies/chess-room-a-panorama.webp`. The original reproduction’s
+top-left corner sits at (1600, 724) in the panorama, which registers the playable
+board and pieces to the painting. The right wall contains the frame that opens
+Osman Hamdi Bey’s *Two Musician Girls*.
 
 ```sh
-python3 scripts/vermeer/chess_room_views.py /path/to/forward.png /path/to/left.png /path/to/right.png
-python3 scripts/museum/build_room_cubes.py
+python3 scripts/museum/build_room_cubes.py --scene chess
 ```
 
-The second command can also be run on its own. It rebuilds both nested rooms from the checked-in studies in `scripts/museum/art`. The chessboard and fireplace painting share the camera calibration of their source views. In the musicians’ courtyard, the projecting upper gallery meets the tiled wall at the balcony ledge.
+Run `python3 scripts/museum/build_room_cubes.py` to rebuild both room cubemaps.
+In the musicians’ courtyard, the projecting upper gallery meets the tiled wall
+at the balcony ledge.
 
 [Preview the studio](studio-preview.jpg)
 

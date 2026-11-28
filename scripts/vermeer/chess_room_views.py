@@ -1,20 +1,17 @@
-"""Prepare the three room studies and bundle the playable board patch.
+"""Prepare the three legacy room studies from their forward, left and right source views.
 
-Run after chess_layers.py with the forward, left and right studies as arguments.
+The playable room uses the approved panorama in scripts/museum/build_room_cubes.py.
 """
 
 import argparse
 from pathlib import Path
 
 import numpy as np
-from PIL import Image, ImageDraw, ImageEnhance, ImageFilter
+from PIL import Image, ImageDraw, ImageFilter
 
 
 DRAW = Path(__file__).resolve().parents[2] / "shared/src/commonMain/composeResources/drawable"
 STUDIES = Path(__file__).resolve().parents[1] / "museum/art"
-PAINTED_GRID = ((770, 866), (1131, 866), (1154, 1078), (725, 1084))
-ROOM_GRID = ((681, 773), (924, 773), (944, 906), (656, 906))
-PATCH = (638, 735, 968, 923)
 MUSICIANS_CANVAS = (575, 57, 785, 363)
 PORTRAIT_OPENING = ((224, 126), (319, 119), (322, 281), (225, 284))
 PORTRAIT_FRAME = (
@@ -33,26 +30,6 @@ def perspective(source, target):
         rows.extend(([x, y, 1, 0, 0, 0, -u * x, -u * y], [0, 0, 0, x, y, 1, -v * x, -v * y]))
         values.extend((u, v))
     return np.linalg.solve(rows, values)
-
-
-def board_patch(plate):
-    left, top, right, bottom = PATCH
-    # Keep the original photograph's board detail when the player approaches.
-    scale = 2
-    size = ((right - left) * scale, (bottom - top) * scale)
-    corners = [((x - left) * scale, (y - top) * scale) for x, y in ROOM_GRID]
-    board = plate.transform(size, Image.Transform.PERSPECTIVE, perspective(PAINTED_GRID, corners),
-                            Image.Resampling.BICUBIC)
-    board = ImageEnhance.Color(board).enhance(1.25)
-    mask = Image.new("L", (right - left, bottom - top))
-    brush = ImageDraw.Draw(mask)
-    # Cover the innermost rim and the king's crown above it. The rest of the
-    # board frame and the scattered off-board pieces belong to the room art.
-    brush.polygon(((679 - left, 770 - top), (926 - left, 770 - top),
-                   (946 - left, 908 - top), (654 - left, 908 - top)), fill=255)
-    brush.ellipse((834 - left, 750 - top, 860 - left, 785 - top), fill=255)
-    board.putalpha(mask.filter(ImageFilter.GaussianBlur(1.1)).resize(size, Image.Resampling.BICUBIC))
-    return board
 
 
 def hang_musicians(room, painting):
@@ -106,9 +83,6 @@ def main():
                 with Image.open(DRAW / "musicians_portrait.webp") as painting:
                     hang_musicians(room, painting.convert("RGB"))
             room.save(STUDIES / f"museum_chess_room_{view}.webp", quality=94, method=6)
-
-    with Image.open(DRAW / "museum_chess_plate.webp") as image:
-        board_patch(image.convert("RGB")).save(DRAW / "museum_chess_room_board.webp", lossless=True, method=6)
 
 
 if __name__ == "__main__":

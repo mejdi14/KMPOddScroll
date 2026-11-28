@@ -197,9 +197,9 @@ private fun rememberWallPictures(): WallPictures {
 @OptIn(ExperimentalResourceApi::class)
 private suspend fun MuseumPainting.loadDetails(item: GalleryWallItem): GalleryWallItem = coroutineScope {
     val chess = name == VERMEER
-    val roomNames = listOf("cube", "board").map { "museum_chess_room_$it" }
     val names = listOf("${name}_depth") + layers.map { "${name}_$it" } +
-        if (chess) listOf("museum_chess_plate", "museum_chess_pieces", "musicians_portrait") + roomNames else emptyList()
+        if (chess) listOf("museum_chess_plate", "museum_chess_pieces", "musicians_portrait", "museum_chess_room_cube")
+        else emptyList()
     val geometry = if (layers.isEmpty()) null else async { Res.readBytes("files/${name}_scene.bin") }
     val bytes = readPictures(names)
     val images = names.zip(bytes).associate { (name, encoded) ->
@@ -214,7 +214,6 @@ private suspend fun MuseumPainting.loadDetails(item: GalleryWallItem): GalleryWa
                 chessPieces = images["museum_chess_pieces"],
                 chessRoom = if (chess) ChessRoomViews(
                     room = images.getValue("museum_chess_room_cube"),
-                    board = images.getValue("museum_chess_room_board"),
                     musicians = images.getValue("musicians_portrait"),
                 ) else null,
             )

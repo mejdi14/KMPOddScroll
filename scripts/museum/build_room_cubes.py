@@ -12,9 +12,8 @@ from PIL import Image
 
 STUDIES = Path(__file__).resolve().parent / "art"
 DRAWABLES = Path(__file__).resolve().parents[2] / "shared/src/commonMain/composeResources/drawable"
-CHESS_FRONT = (0, 820, 784, 380)
-CHESS_RIGHT = (62, 630, 690, 462)
-CHESS_LEFT = (-57, 665, 922, 525)
+# Pinhole calibration of the 5120 × 2048 approved panorama, also used by ChessInterior.
+CHESS_PANORAMA = (0, 2345, 2530, 558)
 COURTYARD = (0, 445, 613, 1055)
 GALLERY_LEDGE = 315
 GALLERY_RISE = .80
@@ -95,64 +94,67 @@ def view_weight(image, u, v, depth, feather_x, feather_top, feather_bottom=None)
 
 class ChessRoom:
     def __init__(self):
-        self.front = load("museum_chess_room_front.webp")
-        self.right = load("museum_chess_room_right.webp")
-        self.left = load("museum_chess_room_left.webp")
-        self.plaster = self.right[12:193, 906:1466]
-        self.wood = self.right[759:1023, 780:1515]
-        self.panel = self.right[401:680, 1392:1526]
-        self.moulding = self.right[385:408, 1371:1526]
-
-    def surround(self, ray):
-        # Supplement the painted views with plaster, panelling and parquet on
-        # a room shell. Dim the parts behind the camera away from the windows.
-        x, y, z = ray
-        walls = np.maximum(np.abs(x) / 1.62, np.abs(z) / 1.78)
-        ceiling = np.maximum(y, 0) / 1.04
-        floor = np.maximum(-y, 0) / .92
-        distance = 1 / np.maximum(np.maximum(walls, ceiling), floor)
-        px, py, pz = x * distance, y * distance, z * distance
-        side = np.abs(x) / 1.62 > np.abs(z) / 1.78
-        window_light = 1.04 - .10 * smooth(-1.6, 1.5, px) - .09 * smooth(.1, -1.7, pz)
-        along = np.where(side, pz, px)
-        wall = grain(self.plaster, 220 * along, 190 * py)
-        panel = grain(self.panel, 146 * along, 306 * (py + .88))
-        wall = np.where((py < -.14)[..., None], panel, wall)
-        trim_top = sample(self.moulding, mirror(along * 160, 154), (1.04 - py) * 375)
-        wall = blend(wall, trim_top * .78, 1 - smooth(.042, .061, 1.04 - py))
-        trim_base = sample(self.moulding, mirror(along * 160, 154), (-.12 - py) * 375)
-        wall = blend(wall, trim_base, smooth(-.20, -.175, py) * (1 - smooth(-.125, -.11, py)))
-
-        top = grain(self.plaster, 220 * px, 200 * pz)
-        top = blend(top, np.array([160, 143, 120], dtype=np.float32), np.full(px.shape, .29))
-        gap = np.minimum(1.62 - np.abs(px), 1.78 - np.abs(pz))
-        top *= (.83 + .12 * smooth(.015, .18, gap))[..., None]
-        top = blend(top, trim_top * .77, 1 - smooth(.018, .053, gap))
-        ground = grain(self.wood, px * 365 + pz * 55, pz * 230 - px * 62)
-        ground *= (.85 + .12 * smooth(-.8, 1.6, pz))[..., None]
-        room = np.where((ceiling >= np.maximum(walls, floor))[..., None], top, wall)
-        room = np.where((floor >= np.maximum(walls, ceiling))[..., None], ground, room)
-        return room * window_light[..., None]
+        with Image.open(STUDIES.parent / "studies/chess-room-a-panorama.webp") as painting:
+            if painting.size != (5120, 2048):
+                raise ValueError("The chess panorama must keep its registered 5120 × 2048 framing")
+            self.art = np.asarray(painting.convert("RGB"), dtype=np.float32)
+        self.plaster = self.art[90:355, 4770:5060]
+        self.ceiling = self.plaster - self.plaster.mean(axis=(0, 1)) + (142, 119, 90)
+        self.cornice = self.art[89:117, 2210:2680]
+        self.parquet = self.art[1540:2000, 4110:4430]
 
     def __call__(self, ray):
-        room = self.surround(ray)
         x, y, z = ray
-        azimuth = np.degrees(np.arctan2(x, z))
-        for art, camera, start, end, sign in (
-                (self.left, CHESS_LEFT, 37, 45, -1),
-                (self.right, CHESS_RIGHT, 38, 45, 1)):
-            u, v, depth = project(ray, camera)
-            # Start at the outside of the familiar chair/table to keep a
-            # single copy of the furnishings across the study boundaries.
-            direction = azimuth * sign
-            weight = (smooth(start, end, direction) * (1 - smooth(107, 132, direction))
-                      * view_weight(art, u, v, depth, 28, 35 if sign > 0 else 85, 110))
-            room = blend(room, sample(art, u, v), weight)
+        _, focal, cx, cy = CHESS_PANORAMA
+        u, v, depth = project(ray, CHESS_PANORAMA)
+        height, width = self.art.shape[:2]
 
-        u, v, depth = project(ray, CHESS_FRONT)
-        front = sample(self.front, u, v)
-        weight = view_weight(self.front, u, v, depth, 55, 105)
-        return blend(room, front, weight)
+        # Continue the rectangular room outside the painting. At z=1 its corners
+        # and cornice meet the back wall in the panorama. Reproject the empty wall
+        # bays at their painted heights so the wainscot continues around the viewer.
+        wall_x = np.where(x < 0, -.23, .40)
+        walls = np.maximum(x / wall_x, np.abs(z))
+        down = np.maximum(-y, 0) / .176
+        distance = 1 / np.maximum(walls, np.maximum(down, .001))
+        px, py, pz = x * distance, y * distance, z * distance
+        side = x / wall_x > np.abs(z)
+        along = np.where(side, pz, px)
+        left = side & (x < 0)
+        # The strip on the left comes from the plaster pier between the windows.
+        wall_u = np.where(left, 1040 + mirror(along * 2250, 173),
+                          4800 + mirror(along * 3200, 314))
+        wall_v = cy - py * (wall_u - cx) / np.where(left, -.23, .40)
+        wall = sample(self.art, wall_u, wall_v)
+        # Above the photographed strip, continue the plaster up to the cornice
+        # rather than extruding its last scanline up the taller side walls.
+        plaster = grain(self.plaster, along * 1600, py * 1720)
+        wall = blend(wall, plaster, 1 - smooth(0, 110, wall_v))
+        # Continue each straight painted cornice from the back-wall corners at
+        # (2010, 93) and (3472, 93), including where it leaves the top of the image.
+        rise = (cy - 93) / focal
+        lintel = np.maximum.reduce((
+            rise * np.abs(z),
+            -.29 * x + (rise + .29 * (2010 - cx) / focal) * z,
+            .265 * x + (rise - .265 * (3472 - cx) / focal) * z,
+        ))
+        trim_v = (lintel - y) * distance * focal
+        trim = sample(self.cornice, mirror(along * 2345, self.cornice.shape[1] - 1), trim_v)
+        wall = blend(wall, trim, 1 - smooth(19, 27, trim_v))
+        ceiling_depth = rise / np.maximum(y, .001)
+        top = grain(self.ceiling, (x * 1700 + z * 310) * ceiling_depth, z * 1620 * ceiling_depth)
+        floor = grain(self.parquet, px * 8100 - pz * 6200, -pz * 5000)
+        shell = np.where((y >= lintel)[..., None], top, wall)
+        shell = np.where((down >= walls)[..., None], floor, shell)
+
+        # Every ray inside the approved view samples the panorama directly.
+        # Carry edge paint a short way onto the shell beyond the field of view.
+        outside = np.maximum.reduce((-u, u - (width - 1), -v, v - (height - 1)))
+        extension = np.where(depth > 0, smooth(0, 72, outside), 1)
+        # Continue the top moulding along its painted slope through the feather.
+        # Simply reflecting the image there would fold the cornice back on itself.
+        side_slope = np.where(u < cx, .29, -.265)
+        edge_u = u - np.minimum(v, 0) / side_slope
+        return blend(sample(self.art, edge_u, np.maximum(v, 0)), shell, extension)
 
 
 class Courtyard:
@@ -249,10 +251,13 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--size", type=int, default=1024, help="Width of each cube face")
     parser.add_argument("--output", type=Path, default=DRAWABLES)
+    parser.add_argument("--scene", choices=("chess", "courtyard", "both"), default="both")
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=True)
-    build(ChessRoom(), args.output / "museum_chess_room_cube.webp", args.size)
-    build(Courtyard(), args.output / "musicians_courtyard_cube.webp", args.size)
+    if args.scene in ("chess", "both"):
+        build(ChessRoom(), args.output / "museum_chess_room_cube.webp", args.size)
+    if args.scene in ("courtyard", "both"):
+        build(Courtyard(), args.output / "musicians_courtyard_cube.webp", args.size)
 
 
 if __name__ == "__main__":
