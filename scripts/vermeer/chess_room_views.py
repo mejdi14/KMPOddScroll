@@ -1,4 +1,4 @@
-"""Bundle the three room studies and the playable board patch.
+"""Prepare the three room studies and bundle the playable board patch.
 
 Run after chess_layers.py with the forward, left and right studies as arguments.
 """
@@ -11,6 +11,7 @@ from PIL import Image, ImageDraw, ImageEnhance, ImageFilter
 
 
 DRAW = Path(__file__).resolve().parents[2] / "shared/src/commonMain/composeResources/drawable"
+STUDIES = Path(__file__).resolve().parents[1] / "museum/art"
 PAINTED_GRID = ((770, 866), (1131, 866), (1154, 1078), (725, 1084))
 ROOM_GRID = ((681, 773), (924, 773), (944, 906), (656, 906))
 PATCH = (638, 735, 968, 923)
@@ -104,7 +105,7 @@ def main():
             if view == "right":
                 with Image.open(DRAW / "musicians_portrait.webp") as painting:
                     hang_musicians(room, painting.convert("RGB"))
-            room.save(DRAW / f"museum_chess_room_{view}.webp", quality=94, method=6)
+            room.save(STUDIES / f"museum_chess_room_{view}.webp", quality=94, method=6)
 
     with Image.open(DRAW / "museum_chess_plate.webp") as image:
         board_patch(image.convert("RGB")).save(DRAW / "museum_chess_room_board.webp", lossless=True, method=6)

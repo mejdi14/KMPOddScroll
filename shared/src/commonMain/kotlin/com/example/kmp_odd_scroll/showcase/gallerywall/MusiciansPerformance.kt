@@ -4,6 +4,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.center
+import androidx.compose.ui.geometry.lerp as lerpPoint
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
@@ -15,7 +16,6 @@ import androidx.compose.ui.graphics.Vertices
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.drawscope.withTransform
-import androidx.compose.ui.unit.IntSize
 import com.example.kmp_odd_scroll.showcase.internal.lerp
 import com.example.kmp_odd_scroll.showcase.internal.smoothstep
 import kotlin.math.PI
@@ -184,8 +184,27 @@ private class PortraitBackdrop(room: ImageBitmap) {
     }
 }
 
+/** Coordinates shared with the courtyard cube. The gallery leans out over the courtyard. */
+internal object CourtyardProjection {
+    val eye = Offset(613f, 1055f)
+    const val FOCAL = 445f
+    private const val LEDGE = 315f
+    private const val RISE = .80f
+    private const val REACH = .65f
+
+    fun balcony() = PaintedPlane.overhang(eye, FOCAL, LEDGE, RISE, REACH)
+
+    fun flight(releaseY: Float): PaintedPlane {
+        // In the air the petal travels directly from the projecting rail to the
+        // musicians' rug, independent of the angle between the two painted walls.
+        val rug = 1200f
+        val fraction = (LEDGE - releaseY) / (rug - releaseY)
+        return PaintedPlane.overhang(eye, FOCAL, rug, 1f + (RISE - 1f) * fraction, REACH * fraction)
+    }
+}
+
 internal class MusiciansPerformance(
-    private val courtyard: ImageBitmap, private val audience: BalconyAudience,
+    courtyard: ImageBitmap, private val audience: BalconyAudience,
     room: ImageBitmap, figures: ImageBitmap, pick: ImageBitmap, fret: ImageBitmap,
     private val tambourine: TambourinePlayer, score: String,
 ) {
@@ -199,42 +218,43 @@ internal class MusiciansPerformance(
     private val farShoulder = Joint(430f, 693f)
     private val backdrop = PortraitBackdrop(room)
     private val petals = CourtyardPetals()
-    private val courtyardSize = IntSize(courtyard.width, courtyard.height)
+    private val camera = PaintedRoomCamera(courtyard)
+    private val wall = PaintedPlane.study(CourtyardProjection.eye.x, CourtyardProjection.eye.y, CourtyardProjection.FOCAL)
+    private val gallery = CourtyardProjection.balcony()
+    private val portrait = Rect(portraitInCourtyard, Size(musiciansCanvas.width * PORTRAIT_SCALE, musiciansCanvas.height * PORTRAIT_SCALE))
+    private val balcony = Rect(370f, 130f, 1055f, 253f)
+    val focal get() = camera.focal
 
     fun draw(
         scope: DrawScope, aperture: Rect, walk: Float, seconds: Double, entrySeconds: Float,
-        balconyLook: Float, audienceSeconds: Double,
+        direction: Offset, audienceSeconds: Double,
     ) = with(scope) {
-        val fit = minOf(size.width / courtyard.width, size.height / courtyard.height)
-        val overview = size.center - Offset(courtyard.width * fit, courtyard.height * fit) / 2f
-        // Frame both throwing hands when looking up. Keep the roofline inside the top edge on phones.
-        val balconyScale = minOf(size.width / 560f, size.height / 360f)
-        val balconyX = (size.width - courtyard.width * balconyScale) / 2f
-        val balconyY = (size.center.y - 221f * balconyScale).coerceAtMost(0f)
-        val insideScale = lerp(fit, balconyScale, balconyLook)
-        val entryScale = aperture.width / (musiciansCanvas.width * PORTRAIT_SCALE)
-        val entry = aperture.topLeft - portraitInCourtyard * entryScale
-        val x = lerp(entry.x, lerp(overview.x, balconyX, balconyLook), walk)
-        val y = lerp(entry.y, lerp(overview.y, balconyY, balconyLook), walk)
-        val scale = lerp(entryScale, insideScale, walk)
-        pose.update(seconds, smoothstep(0f, .55f, walk))
-        drawRect(Color(0xFF181512))
-        withTransform({
-            translate(x, y)
-            scale(scale, scale, Offset.Zero)
-        }) {
-            drawImage(courtyard, dstSize = courtyardSize, filterQuality = FilterQuality.Medium)
-            if (audienceSeconds >= 0.0) audience.draw(this, audienceSeconds)
-            withTransform({
-                translate(portraitInCourtyard.x, portraitInCourtyard.y)
-                scale(PORTRAIT_SCALE, PORTRAIT_SCALE, Offset.Zero)
-            }) {
-                backdrop.draw(this, walk)
-                parts.forEach { it.draw(this, pose, walk) }
-                val rise = minOf(smoothstep(.84f, 2.11f, entrySeconds), smoothstep(0f, .94f, walk))
-                tambourine.draw(this, rise, pose.beat, nearShoulder.displacement(pose, walk), farShoulder.displacement(pose, walk))
-            }
-            if (audienceSeconds >= 0.0) petals.draw(this, audienceSeconds, smoothstep(.25f, .85f, walk))
+        // The first rays register the original canvas exactly. Once through it, the
+        // eye is level with the players. The balcony is overhead on that very same wall.
+        val entryScale = aperture.width / portrait.width
+        val entryCenter = aperture.center + (CourtyardProjection.eye - portrait.center) * entryScale
+        camera.place(
+            lerpPoint(entryCenter, size.center, walk),
+            lerp(CourtyardProjection.FOCAL * entryScale, maxOf(size.width * .49f, size.height * 1.20f), walk),
+            direction.x * walk, direction.y * walk,
+        )
+        camera.draw(this)
+        wall.project(camera)
+        gallery.project(camera)
+        if (audienceSeconds >= 0.0 && gallery.visible(balcony, size)) withTransform({ transform(gallery.matrix) }) {
+            audience.draw(this, audienceSeconds)
         }
+        if (wall.visible(portrait, size)) withTransform({
+            transform(wall.matrix)
+            translate(portraitInCourtyard.x, portraitInCourtyard.y)
+            scale(PORTRAIT_SCALE, PORTRAIT_SCALE, Offset.Zero)
+        }) {
+            pose.update(seconds, smoothstep(0f, .55f, walk))
+            backdrop.draw(this, walk)
+            parts.forEach { it.draw(this, pose, walk) }
+            val rise = minOf(smoothstep(.84f, 2.11f, entrySeconds), smoothstep(0f, .94f, walk))
+            tambourine.draw(this, rise, pose.beat, nearShoulder.displacement(pose, walk), farShoulder.displacement(pose, walk))
+        }
+        if (audienceSeconds >= 0.0) petals.draw(this, camera, gallery, audienceSeconds, smoothstep(.25f, .85f, walk))
     }
 }

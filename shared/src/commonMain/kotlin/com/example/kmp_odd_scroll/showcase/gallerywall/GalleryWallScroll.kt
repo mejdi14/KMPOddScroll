@@ -665,7 +665,7 @@ fun GalleryWallScroll(
                 if (current) chessPosition = to
                 current
             }
-            InsideChessRoom(chessRoom, picture, chessTravel, chessPosition, play) { chessEntry = null }
+            InsideChessRoom(chessRoom, picture, chessTravel, chessPosition, play, background, contentColor) { chessEntry = null }
         }
     }
 }
@@ -770,9 +770,12 @@ private fun floorDiv(a: Int, b: Int): Int = floor(a.toFloat() / b).toInt()
 private fun focalLength(width: Float, height: Float) = min(FOCAL * width, FOCAL_PER_HEIGHT * height)
 
 /** Pixels per card height where the walk ends, fitting both the framed width and height. */
+internal fun galleryStudyScale(width: Float, height: Float, artWidth: Float, artHeight: Float): Float =
+    min(FILL_WIDTH * width / artWidth, FILL_HEIGHT * height / artHeight)
+
 private fun Hang.closeScale(index: Int, width: Float, height: Float): Float = max(
     focalLength(width, height) / DEPTH,
-    min(FILL_WIDTH * width / widths[index], FILL_HEIGHT * height / heights[index]),
+    galleryStudyScale(width, height, widths[index], heights[index]),
 )
 
 /** The camera on the room, worked out once per size. */

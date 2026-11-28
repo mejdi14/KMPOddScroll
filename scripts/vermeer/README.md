@@ -26,13 +26,16 @@ The framed painting opens into a room built from three supplied views. The
 front view registers the board to the players' position in Lavery's painting.
 The fireplace wall contains the frame that opens Osman Hamdi Bey’s *Two
 Musician Girls*.
-After preparing the playable board, bundle the 1569 × 1002 forward view and the
+After preparing the playable board, register the 1569 × 1002 forward view and the
 1536 × 1024 left and right views. The script also projects the clean board onto
 the forward view for play.
 
 ```sh
 python3 scripts/vermeer/chess_room_views.py /path/to/forward.png /path/to/left.png /path/to/right.png
+python3 scripts/museum/build_room_cubes.py
 ```
+
+The second command can also be run on its own. It rebuilds both nested rooms from the checked-in studies in `scripts/museum/art`. The chessboard and fireplace painting share the camera calibration of their source views. In the musicians’ courtyard, the projecting upper gallery meets the tiled wall at the balcony ledge.
 
 [Preview the studio](studio-preview.jpg)
 

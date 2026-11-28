@@ -32,7 +32,7 @@ SPECTATORS = [
 
 
 def build():
-    source = Image.open(DRAWABLES / "musicians_courtyard.jpg").convert("RGB")
+    source = Image.open(Path(__file__).resolve().parents[1] / "museum/art/musicians_courtyard.jpg").convert("RGB")
     atlas = Image.new("RGBA", (400, 180))
     for index, ((x, y), rail, rail_sample, outline) in enumerate(SPECTATORS):
         box = (x, y, x + 100, y + 90)

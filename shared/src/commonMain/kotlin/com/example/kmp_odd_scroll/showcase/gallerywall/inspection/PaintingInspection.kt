@@ -91,6 +91,8 @@ internal fun PaintingInspection(
     stepLabel: String?,
     state: GalleryWallScrollState,
     onEffect: (Boolean) -> Unit,
+    entryReady: Boolean = true,
+    onStep: () -> Unit = state::stepInside,
     drawFold: DrawScope.(frame: Rect, progress: Float, over: Boolean) -> Unit,
 ) {
     val canStudy = state.canStudy
@@ -251,10 +253,10 @@ internal fun PaintingInspection(
                 if (tool != null) {
                     if (end) InspectionAction("Reset", "↺", true, enabled = !leaving) { requested = null }
                 } else if (end && stepLabel != null && supportsHardwareMeshes) {
-                    InspectionAction(stepLabel, "→", true, state.canStepInside && !leaving,
+                    InspectionAction(stepLabel, "→", true, state.canStepInside && entryReady && !leaving,
                         gridFeedback = false) {
                         lens?.clear()
-                        state.stepInside()
+                        onStep()
                     }
                 } else if (!end && flipLabel != null && state.hasFlipAction) {
                     InspectionAction(flipLabel, "↪", false, state.canFlip && !leaving, onClick = state::flip)

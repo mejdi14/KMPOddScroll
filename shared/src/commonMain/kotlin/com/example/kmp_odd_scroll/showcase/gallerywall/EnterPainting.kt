@@ -171,8 +171,10 @@ private const val NEAR_CLIP = 0.05f
 
 /** Where on the way in, linear in time, the painting gives way to the scene, and the head is free to turn. */
 private const val REVEAL_FROM = 0.08f
-private const val REVEAL_TO = 0.22f
+internal const val REVEAL_TO = 0.22f
 private const val FREE_TO = 0.7f
+
+internal fun paintingReveal(progress: Float) = smoothstep(REVEAL_FROM, REVEAL_TO, progress)
 
 /** How far ahead the frame stands in the scene, as a part of the route's length straight ahead. */
 private const val WINDOW = 0.35f
@@ -289,7 +291,7 @@ internal class EnterPainting {
     ) {
         chessFrame = null
         val e = progress.clamped(0f, 1f)
-        val reveal = smoothstep(REVEAL_FROM, REVEAL_TO, e)
+        val reveal = paintingReveal(e)
         // Nothing moves until the painting has given way to the scene.
         val free = smoothstep(REVEAL_TO, FREE_TO, e)
 

@@ -3,6 +3,8 @@ package com.example.kmp_odd_scroll.showcase.gallerywall
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Matrix
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -18,23 +20,28 @@ private const val REVEAL_END = 0.53f
 private const val THROUGH_FRAME = 0.85f
 
 /** Moves the outer room and its frame together, then reveals the room through the opening. */
-internal class PaintingEntry(
+internal class PaintingEntry private constructor(
     viewport: IntSize,
     private val frame: Size,
     private val aperture: Rect,
     image: Size,
+    private val scale: Float,
 ) {
     companion object {
         fun chess(viewport: IntSize) = PaintingEntry(
             viewport, chessFrameSize, chessPhotoInFrame, Size(PHOTO_W, PHOTO_H),
+            .9f * minOf(viewport.width / PHOTO_W, viewport.height / PHOTO_H),
+        )
+        fun study(viewport: IntSize, image: Size) = PaintingEntry(
+            viewport, image, Rect(Offset.Zero, image), image,
+            galleryStudyScale(viewport.width.toFloat(), viewport.height.toFloat(), image.width, image.height),
         )
     }
 
     private val width = viewport.width.toFloat()
     private val height = viewport.height.toFloat()
-    private val scale = 0.9f * minOf(width / image.width, height / image.height)
     private val center = Offset(width / 2f, height / 2f)
-    private val photo = Rect(
+    val photo = Rect(
         center.x - image.width * scale / 2f, center.y - image.height * scale / 2f,
         center.x + image.width * scale / 2f, center.y + image.height * scale / 2f,
     )
@@ -88,6 +95,27 @@ internal class PaintingEntry(
         outerTransform *= toOpening
         scope.clipRect {
             withTransform({ transform(outerTransform) }, drawOuter)
+        }
+    }
+
+    /** The gallery study stays still through the reveal. Its opening grows as the eye crosses the frame. */
+    fun stepFromStudy(scope: DrawScope, progress: Float, image: ImageBitmap, room: DrawScope.(Rect, Float) -> Unit) {
+        if (progress <= 0f || scale <= 0f) return
+        if (progress >= 1f) {
+            scope.room(photo, 1f)
+            return
+        }
+        val walk = smoothstep(REVEAL_TO, 1f, progress)
+        val remaining = (1f - walk / .62f).coerceAtLeast(.01f)
+        val halfWidth = photo.width / (2f * remaining)
+        val halfHeight = photo.height / (2f * remaining)
+        val reveal = paintingReveal(progress)
+        with(scope) {
+            drawRect(Color(0xFF151310), alpha = veil(progress))
+            clipRect(center.x - halfWidth, center.y - halfHeight, center.x + halfWidth, center.y + halfHeight) {
+                room(photo, walk)
+                if (reveal < 1f) paintAt(image, photo, 1f - reveal)
+            }
         }
     }
 

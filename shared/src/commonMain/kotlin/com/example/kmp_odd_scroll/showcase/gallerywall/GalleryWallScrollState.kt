@@ -88,7 +88,7 @@ private const val ROUTE_BACK = 3f
 private const val ROUTE_FROM = 0.4f
 
 /** The head easing after a drag inside the painting, per frame at 60Hz. */
-private const val LOOK_EASE = 0.12f
+internal const val LOOK_EASE = 0.12f
 
 /**
  * Where the hang has slid to along the wall, in card heights.
@@ -256,6 +256,15 @@ class GalleryWallScrollState internal constructor(walkIn: Boolean = true) {
 
     /** The painting the walk is towards, or would be: the one in the middle until it starts. */
     internal val subject: Int get() = if (looking || walk > 0f) visited else centred
+
+    /** The host has already walked up to the canvas and can now lift its glass. */
+    internal fun startInspection() {
+        looking = true
+        arrived = true
+        walk = 1f
+        apart = 1f
+        inspected = true
+    }
 
     /** Start at the end of the usual walk so backing out follows the same route. */
     internal fun startInside(index: Int, hang: Hang) {
@@ -508,10 +517,10 @@ class GalleryWallScrollState internal constructor(walkIn: Boolean = true) {
         if ((stepIn > 0f) != stepping) stepping = stepIn > 0f
 
         if (moved) tick++
-        val hang = hang ?: return
         studyVisible = showingInspection && lift >= 1f
         canFlip = studyVisible && !inside && !flipping && hasFlipAction
         canStepInside = canStudy && supportsHardwareMeshes
+        val hang = hang ?: return
         val nearest = hang.nearest(position)
         if (nearest != centred) centred = nearest
 

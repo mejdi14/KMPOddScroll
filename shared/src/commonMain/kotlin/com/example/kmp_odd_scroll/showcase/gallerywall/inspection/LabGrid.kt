@@ -14,6 +14,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.PointMode
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.luminance
@@ -35,6 +36,7 @@ internal fun LabGrid(
     background: Color,
     ink: Color,
     modifier: Modifier = Modifier,
+    cutout: () -> Rect = { Rect.Zero },
 ) {
     Spacer(modifier.graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithCache {
         if (size.isEmpty()) return@drawWithCache onDrawBehind {}
@@ -122,6 +124,12 @@ internal fun LabGrid(
                     val shifted = point + (point - origin) * (2f * dot * glow / max(dot, distances[i]))
                     drawCircle(waveHalo, dot * (1f + 5f * glow), shifted, alpha = haloAlpha * glow)
                     drawCircle(Color.White, dot * (1f + 2.4f * glow), shifted, alpha = 0.95f * glow)
+                }
+            }
+            val opening = cutout()
+            if (!opening.isEmpty) {
+                clipRect(opening.left, opening.top, opening.right, opening.bottom) {
+                    drawRect(Color.Transparent, blendMode = BlendMode.Clear)
                 }
             }
         }
