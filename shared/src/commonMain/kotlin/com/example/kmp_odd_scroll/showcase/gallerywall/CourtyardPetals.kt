@@ -37,9 +37,7 @@ internal class CourtyardPetals {
         val dryStroke = light
     }
 
-    private class Throw(val toss: BalconyToss, val petals: List<Petal>) {
-        val flight = CourtyardProjection.flight(toss.releasePoint.y)
-    }
+    private class Throw(val toss: BalconyToss, val petals: List<Petal>)
 
     // Rose and ochre tones from the sleeve, carpet motifs and petals on the painted floor.
     private val paints = listOf(
@@ -77,7 +75,7 @@ internal class CourtyardPetals {
     }
 
     /** Elapsed seconds are relative to the first look up at the balcony. */
-    fun draw(scope: DrawScope, camera: PaintedRoomCamera, gallery: PaintedPlane, elapsed: Double, opacity: Float) {
+    fun draw(scope: DrawScope, gallery: PaintedPlane, elapsed: Double, opacity: Float) {
         if (opacity <= 0f) return
         for (throwing in throws) {
             val toss = throwing.toss
@@ -88,7 +86,7 @@ internal class CourtyardPetals {
                 val handful = smoothstep(0f, .32f, t) * (1f - smoothstep(.8f, 1.13f, t))
                 if (handful > 0f) {
                     val hand = toss.handAt(toss.angle(elapsed))
-                    for (i in 0..2) {
+                    if (gallery.inFront(hand)) for (i in 0..2) {
                         scope.withTransform({
                             transform(gallery.matrix)
                             translate(hand.x + (i - 1) * 2.2f, hand.y - 1.5f)
@@ -100,7 +98,6 @@ internal class CourtyardPetals {
             }
             if (sinceFirstThrow < 0.0) continue
             val sinceRelease = (sinceFirstThrow % TOSS_PERIOD).toFloat()
-            throwing.flight.project(camera)
             for (petal in throwing.petals) {
                 val age = sinceRelease - petal.delay
                 val progress = age / petal.fallTime
@@ -115,12 +112,13 @@ internal class CourtyardPetals {
                     gust * (petal.drift * sin(age * 1.7f + petal.phase) + 7f * sin(age * 3.2f))
                 val y = lerp(toss.releasePoint.y, petal.landing.y, descent) - lift +
                     6f * gust * sin(age * 2.8f + petal.phase)
+                if (!gallery.inFront(Offset(x, y))) continue
                 val face = cos(age * petal.flutter + petal.phase)
                 val angle = 42f * sin(age * 2.6f + petal.phase) * (1f - settle)
                 val scale = petal.size * (.38f + .62f * progress)
                 val alpha = opacity * smoothstep(0f, .12f, age) * (1f - settle) * (.73f + .27f * abs(face))
                 scope.withTransform({
-                    transform(throwing.flight.matrix)
+                    transform(gallery.matrix)
                     translate(x, y)
                     rotate(angle, Offset.Zero)
                     scale(scale, scale * lerp(.18f + .82f * abs(face), .26f, settle), Offset.Zero)
@@ -141,8 +139,8 @@ internal class CourtyardPetals {
                 delay = index * .038f + random.nextFloat() * .035f,
                 fallTime = 7.2f + random.nextFloat() * 1.35f,
                 landing = Offset(
-                    x = 514f + index * 21f + random.nextFloat() * 24f,
-                    y = 1158f + random.nextFloat() * 91f,
+                    x = 265f + index * 28f + random.nextFloat() * 18f,
+                    y = 1060f + random.nextFloat() * 39f,
                 ),
                 size = 11f + random.nextFloat() * 10f,
                 phase = random.nextFloat() * 6.28f,

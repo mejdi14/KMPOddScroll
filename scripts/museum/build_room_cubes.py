@@ -10,19 +10,12 @@ import numpy as np
 from PIL import Image
 
 
-STUDIES = Path(__file__).resolve().parent / "art"
+STUDIES = Path(__file__).resolve().parent / "studies"
 DRAWABLES = Path(__file__).resolve().parents[2] / "shared/src/commonMain/composeResources/drawable"
 # Pinhole calibration of the 5120 × 2048 approved panorama, also used by ChessInterior.
 CHESS_PANORAMA = (0, 2345, 2530, 558)
-COURTYARD = (0, 445, 613, 1055)
-GALLERY_LEDGE = 315
-GALLERY_RISE = .80
-GALLERY_OVERHANG = .65
-
-
-def load(name):
-    with Image.open(STUDIES / name) as image:
-        return np.asarray(image.convert("RGB"), dtype=np.float32)
+# Native pixels of the approved front. MusiciansPerformance uses one third of these units.
+COURTYARD = (0, 1410, 1132, 2784)
 
 
 def smooth(start, end, value):
@@ -59,22 +52,6 @@ def project(ray, camera):
     return cx + focal * across / safe_depth, cy - focal * y / safe_depth, depth
 
 
-def project_courtyard(ray):
-    # The lower wall stands upright. Above its ledge, the gallery bends
-    # forward so the arches and spectators retain height viewed from below.
-    x, y, z = ray
-    u, v, depth = project(ray, COURTYARD)
-    _, focal, cx, cy = COURTYARD
-    ledge_height = (cy - GALLERY_LEDGE) / focal
-    rise = (y - ledge_height * z) / (GALLERY_RISE + GALLERY_OVERHANG * ledge_height)
-    gallery_depth = z + GALLERY_OVERHANG * rise
-    visible = (rise > 0) & (gallery_depth > 0)
-    safe_depth = np.maximum(gallery_depth, .0001)
-    return (np.where(visible, cx + focal * x / safe_depth, u),
-            np.where(visible, GALLERY_LEDGE - focal * rise / safe_depth, v),
-            np.where(visible, gallery_depth, depth))
-
-
 def mirror(value, span):
     return span - np.abs(value % (2 * span) - span)
 
@@ -83,18 +60,9 @@ def grain(image, x, y):
     return sample(image, mirror(x, image.shape[1] - 1), mirror(y, image.shape[0] - 1))
 
 
-def view_weight(image, u, v, depth, feather_x, feather_top, feather_bottom=None):
-    feather_bottom = feather_top if feather_bottom is None else feather_bottom
-    return (
-        smooth(0, feather_x, np.minimum(u, image.shape[1] - 1 - u)) *
-        smooth(0, feather_top, v) * smooth(0, feather_bottom, image.shape[0] - 1 - v) *
-        (depth > 0)
-    )
-
-
 class ChessRoom:
     def __init__(self):
-        with Image.open(STUDIES.parent / "studies/chess-room-a-panorama.webp") as painting:
+        with Image.open(STUDIES / "chess-room-a-panorama.webp") as painting:
             if painting.size != (5120, 2048):
                 raise ValueError("The chess panorama must keep its registered 5120 × 2048 framing")
             self.art = np.asarray(painting.convert("RGB"), dtype=np.float32)
@@ -159,76 +127,63 @@ class ChessRoom:
 
 class Courtyard:
     def __init__(self):
-        self.art = load("musicians_courtyard.jpg")
-        self.sky = self.art[1:25, 210:1060]
-        self.floor = self.art[1244:1320, 90:1100]
-        self.left_tiles = self.art[346:791, 9:145]
-        self.right_tiles = self.art[384:975, 1101:1179]
+        def study(name, size):
+            with Image.open(STUDIES / name) as image:
+                if image.size != size:
+                    raise ValueError(f"{name} must retain its registered {size} framing")
+                return np.asarray(image.convert("RGB"), dtype=np.float32)
+
+        self.front = study("musicians-balcony-listeners.webp", (2388, 3763))
+        self.left = study("musicians-side-left.webp", (1448, 1086))
+        self.right = study("musicians-side-right.webp", (1448, 1086))
+        self.paving = self.left[969:1085, 120:1220]
 
     def __call__(self, ray):
         x, y, z = ray
-        u, v, depth = project_courtyard(ray)
-        azimuth = np.degrees(np.arctan2(x, z))
-        elevation = np.degrees(np.arctan2(y, np.hypot(x, z)))
-        width = self.art.shape[1]
-        height = self.art.shape[0]
+        _, focal, cx, cy = COURTYARD
+        # The front is at z=1. Its registered outer edges set the side wall
+        # positions. The side paintings already include a sliver of the front
+        # around each corner; use only the part that belongs to the side plane.
+        left_x = -cx / focal
+        right_x = (self.front.shape[1] - 1 - cx) / focal
+        rear_z = -2.25
+        side_depth = np.maximum(x / left_x, x / right_x)
+        end_depth = np.maximum(z, z / rear_z)
+        distance = 1 / np.maximum(np.maximum(side_depth, end_depth), .0001)
+        px, py, pz = x * distance, y * distance, z * distance
+        side = side_depth > end_depth
+        front = ~side & (z > 0)
+        front_v = cy - py * focal
+        # Register the cornice, handrail, slab and pavement at shared heights.
+        # This removes the perspective returns present in the two concept views.
+        levels = [0, 940, 1225, 3335, 3762]
+        left_v = np.interp(front_v, levels, [0, 322, 422, 945, 1085])
+        right_v = np.interp(front_v, levels, [0, 318, 420, 930, 1085])
+        along = (1 - pz) * 365
+        left_u = 1268 - along
+        right_u = 185 + along
+        # Complete the unseen rear with a quiet bay from the green wall.
+        back_u = 1215 - (px - left_x) / (right_x - left_x) * 466
+        wall = np.where((side & (x > 0))[..., None],
+                        sample(self.right, right_u, right_v),
+                        sample(self.left, np.where(side, left_u, back_u), left_v))
+        wall = np.where(front[..., None], sample(self.front, cx + focal * px, front_v), wall)
 
-        # Preserve the artwork's exact pinhole registration wherever visible.
-        # Beyond its sides, continue the tiled returns and the golden floor.
-        inward = np.where(x < 0, -u, u - (width - 1))
-        extended_v = v + np.clip(inward, 0, 380) * .28
-        side_v = np.clip(extended_v, 0, height - 1)
-        left_side = sample(self.art, mirror(inward, 155) * .38, side_v)
-        right_side = sample(self.art, width - 1 - mirror(inward, 94) * .38, side_v)
-        side = np.where((x < 0)[..., None], left_side, right_side)
-        side_grain = np.where(
-            (x < 0)[..., None], grain(self.left_tiles, inward * .43, side_v - 346),
-            grain(self.right_tiles, inward * .43, side_v - 384))
-        far = smooth(25, 230, inward)
-        tiled = smooth(265, 348, side_v) * (1 - smooth(1040, 1130, side_v))
-        side = blend(side, side_grain, far * tiled * .85)
+        # Sample the continuation of the floor on a single horizontal plane
+        # around the eye, keeping the painted rugs and thresholds at the walls.
+        floor_distance = (3335 - cy) / (focal * np.maximum(-y, .0001))
+        paving = grain(self.paving, (x * floor_distance + 1) * 670,
+                       (z * floor_distance + 1) * 290)
+        floor_blend = np.where(front, smooth(3570, 3762, front_v),
+                               smooth(3380, 3700, front_v))
+        wall = blend(wall, paving, floor_blend)
 
-        ray_length = np.sqrt(x * x + y * y + z * z)
-        sky_x, sky_z = x / ray_length, z / ray_length
-        # Use a zenith-safe mapping. Azimuth alone would pull every cloud
-        # streak toward a single point directly above the viewer.
-        broad_cloud = (
-            np.sin(8 * sky_x + 10 * sky_z + np.sin(5 * sky_z - 7 * sky_x)) +
-            .45 * np.sin(19 * sky_x - 20 * sky_z)
-        ) / 1.45
-        sky_color = np.stack((108 + 11 * broad_cloud,
-                              154 + 9 * broad_cloud,
-                              204 + 4 * broad_cloud), axis=-1)
-        sky_grain = grain(self.sky, 210 * sky_x + 80 * sky_z + 380, 34 * sky_z + 12)
-        cloud = .78 * sky_color + .22 * sky_grain
-
-        parquet = grain(self.floor, 305 * sky_x + 570, 200 * sky_z + 35)
-        beneath = sample(self.art, u, height - 1 - mirror(v - height, 85) * .6)
-        parquet = blend(beneath, parquet, smooth(height + 25, height + 250, v))
-        sky_weight = 1 - smooth(-45, 2, extended_v)
-        ground_weight = smooth(height - 1, height + 105, v)
-        ahead = depth > 0
-        surround = blend(side, cloud, np.where(ahead, sky_weight, smooth(12, 62, elevation)))
-        surround = blend(surround, parquet, np.where(ahead, ground_weight, smooth(1, -36, elevation)))
-        # At the middle of the opening, continue the sky and floor directly
-        # from the matching edge pixel. The side strips are only for returns.
-        in_front = ahead & (inward <= 0)
-        # Extend the two sloping roof returns up to their projected edges.
-        # Restrict the feather to a few pixels so the sky cannot stretch
-        # the darker roof pixels into vertical streaks.
-        roof_edge = np.minimum(0, .52 * np.minimum(u - 122, width - 1 - u - 67))
-        roof_pixel = sample(self.art, u, np.maximum(v, 0))
-        upper_seam = blend(roof_pixel, cloud, 1 - smooth(roof_edge - 12, roof_edge + 4, v))
-        surround = np.where((in_front & (v <= 18))[..., None], upper_seam, surround)
-        surround = np.where((in_front & (v >= height - 14))[..., None], parquet, surround)
-
-        # For the unseen rear, carry the courtyard's colored tile, sky, and
-        # flooring around the canvas without reflecting the painted people.
-        rear = blend(side_grain * .78, parquet, smooth(5, -33, elevation))
-        rear = blend(rear, cloud, smooth(19, 62, elevation))
-        surround = blend(surround, rear, smooth(71, 90, np.abs(azimuth)))
-        frame_weight = view_weight(self.art, u, v, depth, 20, 18, 13)
-        return blend(surround, sample(self.art, u, v), frame_weight)
+        # Daylight above the open arcade. Use direction cosines for continuity
+        # across cube edges and at the zenith.
+        elevation = y / np.sqrt(x * x + y * y + z * z)
+        sky = blend(np.array([217, 225, 222]), np.array([153, 189, 207]),
+                    smooth(.72, 1., elevation))
+        return np.where((front_v < 0)[..., None], sky, wall)
 
 
 def faces(size):

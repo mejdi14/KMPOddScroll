@@ -148,9 +148,12 @@ private class PaintedPart(
     }
 }
 
-// Registration of the original 768 × 1120 portrait in the supplied 1191 × 1321 study.
-private val portraitInCourtyard = Offset(489f, 899f)
-private const val PORTRAIT_SCALE = 1f / 3.1f
+// The 2388 × 3763 front contains the native portrait at (748, 2266).
+// The camera and audience rig use one scene unit per three study pixels.
+private const val PORTRAIT_SCALE = 1f / 3f
+private val portraitInCourtyard = Offset(748f, 2266f) * PORTRAIT_SCALE
+private val courtyardEye = Offset(1132f, 2784f) * PORTRAIT_SCALE
+private const val COURTYARD_FOCAL = 1410f * PORTRAIT_SCALE
 
 /** The opaque center replaces the painted-in duet with the clean plate under the moving figures. */
 private class PortraitBackdrop(room: ImageBitmap) {
@@ -184,25 +187,6 @@ private class PortraitBackdrop(room: ImageBitmap) {
     }
 }
 
-/** Coordinates shared with the courtyard cube. The gallery leans out over the courtyard. */
-internal object CourtyardProjection {
-    val eye = Offset(613f, 1055f)
-    const val FOCAL = 445f
-    private const val LEDGE = 315f
-    private const val RISE = .80f
-    private const val REACH = .65f
-
-    fun balcony() = PaintedPlane.overhang(eye, FOCAL, LEDGE, RISE, REACH)
-
-    fun flight(releaseY: Float): PaintedPlane {
-        // In the air the petal travels directly from the projecting rail to the
-        // musicians' rug, independent of the angle between the two painted walls.
-        val rug = 1200f
-        val fraction = (LEDGE - releaseY) / (rug - releaseY)
-        return PaintedPlane.overhang(eye, FOCAL, rug, 1f + (RISE - 1f) * fraction, REACH * fraction)
-    }
-}
-
 internal class MusiciansPerformance(
     courtyard: ImageBitmap, private val audience: BalconyAudience,
     room: ImageBitmap, figures: ImageBitmap, pick: ImageBitmap, fret: ImageBitmap,
@@ -219,10 +203,8 @@ internal class MusiciansPerformance(
     private val backdrop = PortraitBackdrop(room)
     private val petals = CourtyardPetals()
     private val camera = PaintedRoomCamera(courtyard)
-    private val wall = PaintedPlane.study(CourtyardProjection.eye.x, CourtyardProjection.eye.y, CourtyardProjection.FOCAL)
-    private val gallery = CourtyardProjection.balcony()
+    private val wall = PaintedPlane.study(courtyardEye.x, courtyardEye.y, COURTYARD_FOCAL)
     private val portrait = Rect(portraitInCourtyard, Size(musiciansCanvas.width * PORTRAIT_SCALE, musiciansCanvas.height * PORTRAIT_SCALE))
-    private val balcony = Rect(370f, 130f, 1055f, 253f)
     val focal get() = camera.focal
 
     fun draw(
@@ -232,16 +214,15 @@ internal class MusiciansPerformance(
         // The first rays register the original canvas exactly. Once through it, the
         // eye is level with the players. The balcony is overhead on that very same wall.
         val entryScale = aperture.width / portrait.width
-        val entryCenter = aperture.center + (CourtyardProjection.eye - portrait.center) * entryScale
+        val entryCenter = aperture.center + (courtyardEye - portrait.center) * entryScale
         camera.place(
             lerpPoint(entryCenter, size.center, walk),
-            lerp(CourtyardProjection.FOCAL * entryScale, maxOf(size.width * .49f, size.height * 1.20f), walk),
+            lerp(COURTYARD_FOCAL * entryScale, maxOf(size.width * .52f, size.height * .86f), walk),
             direction.x * walk, direction.y * walk,
         )
         camera.draw(this)
         wall.project(camera)
-        gallery.project(camera)
-        if (audienceSeconds >= 0.0 && gallery.visible(balcony, size)) withTransform({ transform(gallery.matrix) }) {
+        if (audienceSeconds >= 0.0 && wall.visible(BalconyAudience.bounds, size)) withTransform({ transform(wall.matrix) }) {
             audience.draw(this, audienceSeconds)
         }
         if (wall.visible(portrait, size)) withTransform({
@@ -255,6 +236,6 @@ internal class MusiciansPerformance(
             val rise = minOf(smoothstep(.84f, 2.11f, entrySeconds), smoothstep(0f, .94f, walk))
             tambourine.draw(this, rise, pose.beat, nearShoulder.displacement(pose, walk), farShoulder.displacement(pose, walk))
         }
-        if (audienceSeconds >= 0.0) petals.draw(this, camera, gallery, audienceSeconds, smoothstep(.25f, .85f, walk))
+        if (audienceSeconds >= 0.0) petals.draw(this, wall, audienceSeconds, smoothstep(.25f, .85f, walk))
     }
 }

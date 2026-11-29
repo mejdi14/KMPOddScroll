@@ -33,7 +33,7 @@ import org.jetbrains.compose.resources.getSystemResourceEnvironment
 
 internal class MusiciansVisit(private val sound: MusiciansSound) {
     var performance by mutableStateOf<MusiciansPerformance?>(null)
-    val gaze = RoomGaze(-.055f, .70f, -.28f, 1.24f)
+    val gaze = RoomGaze(-.03f, 2.72f, -.40f, 1.16f)
     var seconds by mutableDoubleStateOf(0.0)
         private set
     var entrySeconds by mutableFloatStateOf(0f)

@@ -37,6 +37,10 @@ import androidx.compose.ui.unit.dp
 import com.example.kmp_odd_scroll.showcase.internal.smoothstep
 import kotlin.math.abs
 
+// Bearings of the doorway and the pierced window on the courtyard’s long walls.
+private const val COURTYARD_DOOR_YAW = -2.42f
+private const val COURTYARD_WINDOW_YAW = 2.68f
+
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 internal fun InsideChessRoom(
@@ -132,13 +136,16 @@ internal fun InsideChessRoom(
                 .semantics {
                     if (head != null) {
                         contentDescription = if (inCourtyard)
-                            "Inside Two Musician Girls. Look up at the waving women and falling petals."
+                            "Inside Two Musician Girls. Look left or right along the courtyard, or up at the balcony."
                         else "Inside The Chess Players. Look around, play chess or inspect the painting on the right wall."
                         customActions = listOf(
                             CustomAccessibilityAction("Look forward") { head.aim(0f, head.forwardPitch); true },
-                            CustomAccessibilityAction("Look left") { head.aim(-head.yawLimit, head.forwardPitch); true },
+                            CustomAccessibilityAction("Look left") {
+                                if (inCourtyard) head.aim(COURTYARD_DOOR_YAW, .08f) else head.aim(-head.yawLimit, head.forwardPitch)
+                                true
+                            },
                             CustomAccessibilityAction("Look right") {
-                                if (exploring) head.aim(musicYaw, 0f) else head.aim(head.yawLimit, head.direction.y)
+                                if (exploring) head.aim(musicYaw, 0f) else head.aim(COURTYARD_WINDOW_YAW, .20f)
                                 true
                             },
                             CustomAccessibilityAction("Look up") { head.aim(head.direction.x, head.maxPitch); true },
@@ -200,7 +207,7 @@ internal fun InsideChessRoom(
         NestedPaintingInspection(music, inspection, musicEntry::photo, background, contentColor,
             canEnter = visit.performance != null, onStep = visit::startDuet) { atPortrait = false }
         if (inCourtyard) {
-            if (!balconyDiscovered) ChessCaption("Drag down to look up", Modifier.align(Alignment.TopCenter).padding(16.dp))
+            if (!balconyDiscovered) ChessCaption("Drag sideways to explore or down to look up", Modifier.align(Alignment.TopCenter).padding(16.dp))
             ChessCaption("‹  Painting", Modifier.align(Alignment.BottomStart).padding(16.dp), inspection::stepOut)
         }
     }

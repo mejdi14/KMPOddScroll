@@ -78,14 +78,6 @@ internal class PaintedPlane private constructor(
             return PaintedPlane(Ray(s, 0f, c) - across * cx - down * cy, across, down)
         }
 
-        /** A ledge projects out from the wall above hingeY, in units of the study's pixels. */
-        fun overhang(eye: Offset, focal: Float, hingeY: Float, rise: Float, reach: Float): PaintedPlane {
-            val across = Ray(1f / focal, 0f, 0f)
-            val down = Ray(0f, -rise / focal, reach / focal)
-            val hinge = Ray(-eye.x / focal, (eye.y - hingeY) / focal, 1f)
-            return PaintedPlane(hinge - down * hingeY, across, down)
-        }
-
         fun cubeFaces(side: Int): List<PaintedPlane> {
             val faces = listOf(
                 Triple(Ray(0f, 0f, 1f), Ray(1f, 0f, 0f), Ray(0f, -1f, 0f)),

@@ -1,27 +1,25 @@
 package com.example.kmp_odd_scroll.showcase.gallerywall
 
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.withTransform
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.IntRect
-import androidx.compose.ui.unit.IntSize
 import com.example.kmp_odd_scroll.showcase.internal.lerp
 import com.example.kmp_odd_scroll.showcase.internal.smoothstep
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
 
 internal const val TOSS_PERIOD = 9.0
 
-/** The painted hand and the petals use the same release pose, in courtyard pixels. */
+/** One turn of the forearm carries both its painted fingers and their handful of petals. */
 internal enum class BalconyToss(
     val elbow: Offset, private val fingers: Offset, val releaseTime: Double, private val releaseAngle: Float,
 ) {
-    Rose(Offset(401f, 220f), Offset(441f, 217f), .85, -14f),
-    Blue(Offset(837f, 222f), Offset(800f, 226f), 5.35, 21f);
+    Rose(Offset(143f, 305f), Offset(134f, 281f), .85, -12f),
+    Blue(Offset(447f, 304f), Offset(448f, 274f), 5.35, 13f);
 
     val releasePoint = handAt(releaseAngle)
 
@@ -34,59 +32,80 @@ internal enum class BalconyToss(
         )
     }
 
+    fun handDisplacement(degrees: Float) = handAt(degrees) - fingers
+
+    /** Anchor the elbow and fade the wrist movement into the adjacent sleeve and plaster. */
+    fun armWeight(point: Offset): Float {
+        val arm = fingers - elbow
+        val local = point - elbow
+        val along = ((local.x * arm.x + local.y * arm.y) / arm.getDistanceSquared()).coerceIn(0f, 1f)
+        val distance = (local - arm * along).getDistance()
+        return along * (1f - smoothstep(3.5f, 10f, distance))
+    }
+
     fun angle(elapsed: Double): Float {
         val sinceWindup = elapsed - releaseTime + .8
         if (sinceWindup < 0.0) return 0f
         val t = (sinceWindup % TOSS_PERIOD).toFloat()
-        val lift = if (releaseAngle < 0f) -57f else 54f
-        val swing = lerp(lift * smoothstep(0f, .54f, t), releaseAngle, smoothstep(.54f, .8f, t))
+        val swing = lerp(-releaseAngle * smoothstep(0f, .54f, t), releaseAngle, smoothstep(.54f, .8f, t))
         return swing * (1f - smoothstep(1.15f, 1.95f, t))
     }
 }
 
-private val patchSize = IntSize(100, 90)
-
-private class Spectator(
-    private val atlas: ImageBitmap, column: Int, private val origin: IntOffset,
-    private val elbow: Offset, rail: Float, private val phase: Float, private val toss: BalconyToss? = null,
+private class Listener(
+    val head: Offset, private val radius: Offset, private val phase: Float, val toss: BalconyToss? = null,
 ) {
-    private val body = PaintedMesh(atlas, origin.x, origin.y, 5, IntRect(column * 100, 0, (column + 1) * 100, 90))
-    private val armSource = IntOffset(column * 100, 90)
-    // Pin the patch edges and handrail so the shoulders and head can move against the alcove.
-    private val weights = body.points.map { p ->
-        val x = p.x - origin.x
-        val y = p.y - origin.y
-        smoothstep(0f, 15f, minOf(x, 100f - x)) * smoothstep(0f, 12f, y) *
-            (1f - smoothstep(rail - 32f, rail - 8f, p.y))
+    var headDelta = Offset.Zero
+    var handDelta = Offset.Zero
+
+    fun headWeight(point: Offset): Float {
+        val local = point - head
+        val distance = Offset(local.x / radius.x, local.y / radius.y).getDistance()
+        return 1f - smoothstep(.30f, 1f, distance)
     }
 
-    fun draw(scope: DrawScope, elapsed: Double) {
+    fun update(elapsed: Double) {
         val t = (elapsed % 3600.0).toFloat()
-        val wake = smoothstep(0f, .65f, elapsed.toFloat())
-        // Cheering comes in short phrases. The ivory and gold sleeves answer one another.
-        val phrase = (t + phase) % 6f
-        val cheer = smoothstep(0f, .55f, phrase) * (1f - smoothstep(2.2f, 3f, phrase))
-        val wave = (.5f + .5f * sin(phrase * 10f))
-        val angle = toss?.angle(elapsed) ?: (cheer * (35f + 24f * wave) * wake)
-        val sway = (2.6f * sin(t * 1.9f + phase) + 1.4f * cheer) * wake
-        val nod = (-2.2f * cheer * wave - 1.5f * sin(t * 2.6f + phase)) * wake
-        body.draw(scope) { i, point -> point + Offset(sway, nod) * weights[i] }
-        scope.withTransform({ rotate(angle, elbow) }) {
-            drawImage(atlas, srcOffset = armSource, srcSize = patchSize, dstOffset = origin,
-                dstSize = patchSize, filterQuality = FilterQuality.Medium)
-        }
+        val wake = smoothstep(0f, .65f, t)
+        headDelta = Offset(1.3f * sin(t * 1.25f + phase), .85f * sin(t * 1.7f + phase)) * wake
+        handDelta = toss?.let { it.handDisplacement(it.angle(elapsed)) } ?: Offset.Zero
     }
 }
 
 internal class BalconyAudience(atlas: ImageBitmap) {
-    private val spectators = listOf(
-        Spectator(atlas, 0, IntOffset(373, 153), BalconyToss.Rose.elbow, 225f, 0f, BalconyToss.Rose),
-        Spectator(atlas, 1, IntOffset(586, 157), Offset(658f, 221f), 226f, .3f),
-        Spectator(atlas, 2, IntOffset(760, 157), BalconyToss.Blue.elbow, 226f, 2f, BalconyToss.Blue),
-        Spectator(atlas, 3, IntOffset(952, 161), Offset(1022f, 224f), 228f, 3.4f),
+    companion object {
+        // scripts/musicians/balcony.py extracts this strip at native resolution.
+        val bounds = Rect(100f, 238f, 650f, 322f)
+        private const val PIXELS_PER_UNIT = 3f
+    }
+
+    private class Weight(val listener: Listener, val head: Float, val arm: Float)
+
+    private val mesh = PaintedMesh(atlas, (bounds.left * PIXELS_PER_UNIT).toInt(),
+        (bounds.top * PIXELS_PER_UNIT).toInt(), spacing = 12)
+    private val listeners = listOf(
+        Listener(Offset(131f, 267f), Offset(20f, 28f), 0f, BalconyToss.Rose),
+        Listener(Offset(184f, 297f), Offset(16f, 17f), 3f),
+        Listener(Offset(224f, 267f), Offset(26f, 34f), 1.1f),
+        Listener(Offset(382f, 284f), Offset(24f, 25f), 4.2f),
+        Listener(Offset(421f, 269f), Offset(23f, 33f), 2.4f, BalconyToss.Blue),
+        Listener(Offset(610f, 273f), Offset(30f, 35f), 5.5f),
     )
+    private val weights = mesh.points.map { pixel ->
+        val point = pixel / PIXELS_PER_UNIT
+        val listener = listeners.minBy { abs(point.x - it.head.x) }
+        val arm = listener.toss?.armWeight(point) ?: 0f
+        Weight(listener, listener.headWeight(point) * (1f - arm), arm)
+    }
 
     fun draw(scope: DrawScope, elapsed: Double) {
-        spectators.forEach { it.draw(scope, elapsed) }
+        listeners.forEach { it.update(elapsed) }
+        scope.withTransform({ scale(1f / PIXELS_PER_UNIT, 1f / PIXELS_PER_UNIT, Offset.Zero) }) {
+            mesh.draw(this) { i, pixel ->
+                val weight = weights[i]
+                val delta = weight.listener.headDelta * weight.head + weight.listener.handDelta * weight.arm
+                pixel + delta * PIXELS_PER_UNIT
+            }
+        }
     }
 }

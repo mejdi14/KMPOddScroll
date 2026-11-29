@@ -226,15 +226,16 @@ the studio.
 Osman Hamdi Bey’s *Two Musician Girls* hangs on the right wall of the chess room.
 Turn right and tap the painting
 or choose **Inspect** to study it. Choose **Step inside** to enter the Ottoman
-courtyard. Women lean over the balcony above two hanging carpets and a
-blue-and-white tiled wall as the musicians play an original tanbur and
+courtyard. The view opens from the original painting onto a high carved balcony
+with six listeners as the musicians play an original tanbur and
 tambourine duet. The seated player lifts her tambourine from the rug on the
 opening phrase. She supports its lower rim with one hand and alternates
 skin strikes, rim taps and shakes. ImageGen supplied the raised playing pose,
 the fabric revealed by the lift and the courtyard illustration.
 Drag down to tilt your head up and see the women waving from the balcony.
 Their handfuls of rose and ochre petals flutter down toward the musicians.
-Drag sideways to follow the rail. Choose **‹ Painting** to return to the study,
+Drag sideways to find the inlaid doorway on the left and the daylight through
+the tiled wall’s stone lattice window on the right. Choose **‹ Painting** to return to the study,
 then **Chess room** to return to the room.
 [Supplied reproduction via Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Osman_Hamdi_Bey_-_Two_Musician_Girls_-_Google_Art_Project.jpg) · [Duet close-up](media/two-musician-girls.mp4).
 
