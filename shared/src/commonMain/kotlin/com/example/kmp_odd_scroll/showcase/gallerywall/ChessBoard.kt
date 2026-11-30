@@ -77,7 +77,7 @@ private fun perspectiveScale(p: Offset): Float =
     paintToGrid[0, 3] * p.x + paintToGrid[1, 3] * p.y + paintToGrid[3, 3]
 
 private class BoardSquare(square: Int) {
-    // White sits on the left. The dark square at the back left is a1.
+    // Rank one runs along the left edge, with a1 in the dark back-left corner.
     private val column = 7 - square / 8
     private val row = square % 8
     private val corners = listOf(crossing(column, row), crossing(column + 1, row),

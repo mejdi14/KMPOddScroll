@@ -17,8 +17,8 @@ python3 scripts/vermeer/build.py
 The playable chessboard uses the supplied reproduction in `art/chess-players-original.jpg`.
 The chess layer generator prepares the clean board plate and piece sprites in the
 reproduction’s native coordinates for the demo’s mate-in-three puzzle. It also
-traces the watch-wearing arm of the player on the right and continues the dress
-and knee beneath it so she can reach across the board during Black’s turn.
+traces the left player’s sleeve, hand and bodice and restores the exposed carpet
+so she can lean forward to pick up and place Black’s pieces.
 
 ```sh
 python3 scripts/vermeer/chess_layers.py scripts/vermeer/art/chess-players-original.jpg
