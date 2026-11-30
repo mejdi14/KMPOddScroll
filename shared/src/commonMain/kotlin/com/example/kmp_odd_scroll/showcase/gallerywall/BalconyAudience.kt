@@ -17,37 +17,40 @@ internal const val TOSS_PERIOD = 9.0
 // Positions in the wide facade study. Each cutout is painted looking up from
 // the courtyard. Its height on the wall allows for foreshortening from below.
 private const val CELL = 448
+private const val CELL_HEIGHT = 512
+private const val LEDGE_ROW = 416f
+internal const val THROW_HAND_RELIEF = .08f
 private const val RAIL_Y = 940f
 
 private enum class BalconyGroup(
-    centerX: Int, private val width: Int, private val height: Int, private val top: Int, val heads: List<Offset>,
+    centerX: Int, private val width: Int, private val height: Int, val heads: List<Offset>,
 ) {
-    Family(484, 338, 422, 600, listOf(Offset(186f, 147f), Offset(350f, 247f))),
-    Rose(1755, 283, 391, 618, listOf(Offset(170f, 118f))),
-    Friends(3770, 373, 497, 522, listOf(Offset(159f, 158f), Offset(297f, 169f))),
-    Gentleman(1035, 241, 351, 664, listOf(Offset(206f, 92f))),
-    Blue(3100, 300, 397, 606, listOf(Offset(202f, 143f))),
-    Trio(2470, 436, 524, 508, listOf(Offset(123f, 165f), Offset(210f, 220f), Offset(302f, 122f))),
-    Fan(1242, 233, 336, 664, listOf(Offset(211f, 111f))),
-    Couple(4505, 375, 466, 567, listOf(Offset(177f, 160f), Offset(329f, 201f)));
+    Family(484, 338, 422, listOf(Offset(267f, 133f), Offset(358f, 266f))),
+    Rose(1755, 283, 391, listOf(Offset(267f, 273f))),
+    Friends(3770, 373, 497, listOf(Offset(104f, 169f), Offset(230f, 155f))),
+    Gentleman(1035, 255, 367, listOf(Offset(281f, 248f))),
+    Blue(3100, 300, 397, listOf(Offset(246f, 223f))),
+    Trio(2470, 512, 605, listOf(Offset(153f, 283f), Offset(204f, 369f), Offset(291f, 278f))),
+    Fan(1242, 233, 336, listOf(Offset(354f, 228f))),
+    Couple(4505, 375, 466, listOf(Offset(177f, 272f), Offset(329f, 259f)));
 
     private val left = centerX - width / 2f - 1314f
-    val visibleRows = ((RAIL_Y - top) * CELL / height).toInt()
 
     // The listeners lean out from the rail. Reproject their nearer heads and
     // shoulders onto the registered facade so the outer bays keep their shape
     // on a steep upward look. Petals use this same projection at the fingertips.
     fun point(x: Float, y: Float): Offset {
         val sceneX = (left + width * x / CELL) * PORTRAIT_SCALE
-        val sceneY = (top + height * y / CELL) * PORTRAIT_SCALE
-        val inverseDepth = 1f + .40f * (RAIL_Y * PORTRAIT_SCALE - sceneY) / COURTYARD_FOCAL
+        val rise = height * (LEDGE_ROW - y) / CELL * PORTRAIT_SCALE
+        val sceneY = RAIL_Y * PORTRAIT_SCALE - rise
+        val inverseDepth = 1f + .40f * rise.coerceAtLeast(0f) / COURTYARD_FOCAL
         return Offset(courtyardEye.x + (sceneX - courtyardEye.x) * inverseDepth, sceneY)
     }
 
     val bounds = Rect(
-        minOf(left * PORTRAIT_SCALE, point(0f, 0f).x), top * PORTRAIT_SCALE,
-        maxOf((left + width) * PORTRAIT_SCALE, point(CELL.toFloat(), 0f).x), RAIL_Y * PORTRAIT_SCALE,
-    )
+        minOf(left * PORTRAIT_SCALE, point(0f, 0f).x), point(0f, 0f).y,
+        maxOf((left + width) * PORTRAIT_SCALE, point(CELL.toFloat(), 0f).x), point(0f, CELL_HEIGHT.toFloat()).y,
+    ).inflate(4f) // Allow for the head turn and the tossing hand at the edge of the view.
 }
 
 /** One turn of the forearm carries both its painted fingers and their handful of petals. */
@@ -55,10 +58,10 @@ internal enum class BalconyToss(
     private val elbow: Offset, private val wrist: Offset, private val fingers: Offset,
     val releaseTime: Double, private val releaseAngle: Float,
 ) {
-    Rose(BalconyGroup.Rose.point(275f, 305f), BalconyGroup.Rose.point(351f, 247f),
-        BalconyGroup.Rose.point(434f, 280f), .85, -12f),
-    Blue(BalconyGroup.Blue.point(302f, 301f), BalconyGroup.Blue.point(349f, 302f),
-        BalconyGroup.Blue.point(432f, 300f), 5.35, 13f);
+    Rose(BalconyGroup.Rose.point(288f, 401f), BalconyGroup.Rose.point(349f, 342f),
+        BalconyGroup.Rose.point(433f, 393f), .85, -12f),
+    Blue(BalconyGroup.Blue.point(154f, 384f), BalconyGroup.Blue.point(93f, 421f),
+        BalconyGroup.Blue.point(36f, 472f), 5.35, 13f);
 
     val releasePoint = handAt(releaseAngle)
 
@@ -97,7 +100,7 @@ internal enum class BalconyToss(
     }
 }
 
-/** Animate the cutouts in scene coordinates, with the stone rail occluding their lower bodies. */
+/** The atlas registers resting elbows to the stone cap; fingers and cuffs can hang over it. */
 private class BalconyFigures(atlas: ImageBitmap, val group: BalconyGroup) {
     private val toss = when (group) {
         BalconyGroup.Rose -> BalconyToss.Rose
@@ -105,23 +108,30 @@ private class BalconyFigures(atlas: ImageBitmap, val group: BalconyGroup) {
         else -> null
     }
     private val atlasX = group.ordinal % 4 * CELL
-    private val atlasY = group.ordinal / 4 * CELL
+    private val atlasY = group.ordinal / 4 * CELL_HEIGHT
     private val mesh = PaintedMesh(atlas, 0, 0, spacing = 22,
-        source = IntRect(atlasX, atlasY, atlasX + CELL, atlasY + group.visibleRows))
+        source = IntRect(atlasX, atlasY, atlasX + CELL, atlasY + CELL_HEIGHT))
     private val rest = mesh.points.map { group.point(it.x, it.y) }
     private val movement = Array(group.heads.size) { Offset.Zero }
 
-    private class Weight(val head: Int, val nod: Float, val arm: Float)
+    private class Weight(val head: Int, val nod: Float, val arm: Float, val relief: Float)
 
     private val weights = mesh.points.mapIndexed { i, pixel ->
         val index = group.heads.indices.minBy { (group.heads[it] - pixel).getDistanceSquared() }
         val delta = pixel - group.heads[index]
         val radius = Offset(delta.x / 87f, delta.y / 120f).getDistance()
         val arm = toss?.armWeight(rest[i]) ?: 0f
-        Weight(index, (1f - smoothstep(.36f, 1f, radius)) * (1f - arm), arm)
+        val aboveRail = LEDGE_ROW - pixel.y
+        val face = 1f - smoothstep(.30f, 1f, radius)
+        val nod = face * smoothstep(0f, 45f, aboveRail) * (1f - arm)
+        // Signed inverse depth relative to the rail. Bodies stand back in the bay;
+        // faces project forward from shoulders, and the lower fingers curl over the cap.
+        val relief = -.055f * smoothstep(0f, 85f, aboveRail) +
+            .10f * nod + .045f * smoothstep(0f, 30f, -aboveRail)
+        Weight(index, nod, arm, lerp(relief, THROW_HAND_RELIEF, arm))
     }
 
-    fun draw(scope: DrawScope, elapsed: Double) {
+    fun draw(scope: DrawScope, elapsed: Double, lookShift: Offset) {
         val t = (elapsed % 3600.0).toFloat()
         val wake = smoothstep(0f, .65f, t)
         for (i in movement.indices) {
@@ -131,7 +141,7 @@ private class BalconyFigures(atlas: ImageBitmap, val group: BalconyGroup) {
         val hand = toss?.handDisplacement(toss.angle(elapsed)) ?: Offset.Zero
         mesh.draw(scope) { i, _ ->
             val w = weights[i]
-            rest[i] + movement[w.head] * w.nod + hand * w.arm
+            rest[i] + movement[w.head] * w.nod + hand * w.arm + lookShift * w.relief
         }
     }
 }
@@ -139,10 +149,10 @@ private class BalconyFigures(atlas: ImageBitmap, val group: BalconyGroup) {
 internal class BalconyAudience(atlas: ImageBitmap) {
     private val groups = BalconyGroup.entries.map { BalconyFigures(atlas, it) }
 
-    fun draw(scope: DrawScope, wall: PaintedPlane, elapsed: Double) {
+    fun draw(scope: DrawScope, wall: PaintedPlane, elapsed: Double, lookShift: Offset) {
         scope.withTransform({ transform(wall.matrix) }) {
             for (figures in groups) {
-                if (wall.visible(figures.group.bounds, size)) figures.draw(this, elapsed)
+                if (wall.visible(figures.group.bounds, size)) figures.draw(this, elapsed, lookShift)
             }
         }
     }

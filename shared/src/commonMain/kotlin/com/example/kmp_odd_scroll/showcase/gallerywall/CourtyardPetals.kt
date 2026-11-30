@@ -75,7 +75,7 @@ internal class CourtyardPetals {
     }
 
     /** Elapsed seconds are relative to the first look up at the balcony. */
-    fun draw(scope: DrawScope, gallery: PaintedPlane, elapsed: Double, opacity: Float) {
+    fun draw(scope: DrawScope, gallery: PaintedPlane, elapsed: Double, opacity: Float, handShift: Offset) {
         if (opacity <= 0f) return
         for (throwing in throws) {
             val toss = throwing.toss
@@ -85,7 +85,7 @@ internal class CourtyardPetals {
                 val t = (windup % TOSS_PERIOD).toFloat()
                 val handful = smoothstep(0f, .32f, t) * (1f - smoothstep(.8f, 1.13f, t))
                 if (handful > 0f) {
-                    val hand = toss.handAt(toss.angle(elapsed))
+                    val hand = toss.handAt(toss.angle(elapsed)) + handShift
                     if (gallery.inFront(hand)) for (i in 0..2) {
                         scope.withTransform({
                             transform(gallery.matrix)
@@ -98,6 +98,7 @@ internal class CourtyardPetals {
             }
             if (sinceFirstThrow < 0.0) continue
             val sinceRelease = (sinceFirstThrow % TOSS_PERIOD).toFloat()
+            val release = toss.releasePoint + handShift
             for (petal in throwing.petals) {
                 val age = sinceRelease - petal.delay
                 val progress = age / petal.fallTime
@@ -108,9 +109,9 @@ internal class CourtyardPetals {
                 val descent = progress * (1.10f - .10f * progress)
                 val settle = smoothstep(.88f, 1f, progress)
                 val gust = smoothstep(0f, .65f, age) * (1f - settle)
-                val x = lerp(toss.releasePoint.x, petal.landing.x, smoothstep(0f, 1f, progress)) +
+                val x = lerp(release.x, petal.landing.x, smoothstep(0f, 1f, progress)) +
                     gust * (petal.drift * sin(age * 1.7f + petal.phase) + 7f * sin(age * 3.2f))
-                val y = lerp(toss.releasePoint.y, petal.landing.y, descent) - lift +
+                val y = lerp(release.y, petal.landing.y, descent) - lift +
                     6f * gust * sin(age * 2.8f + petal.phase)
                 if (!gallery.inFront(Offset(x, y))) continue
                 val face = cos(age * petal.flutter + petal.phase)

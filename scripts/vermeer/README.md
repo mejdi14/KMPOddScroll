@@ -44,8 +44,11 @@ horizontal paving plane.
 
 The empty arcade study supplies the plaster behind the animated listeners.
 Run `python3 scripts/musicians/balcony.py` to prepare the eight groups from
-the painted cutouts in `scripts/musicians/balcony-study.webp`. The rig places
-them behind the rail and projects their forward lean from the courtyard eye.
+the painted cutouts in `scripts/musicians/balcony-study.webp`. Each group has
+its own measured point of contact with the stone. The atlas aligns these at
+row 416 and leaves room below for fingertips, cuffs and their shadows. As the
+visitor looks around, the heads and reaching hands shift slightly against the
+shoulders and the rail. The petals follow the fingertips through release.
 
 [Preview the studio](studio-preview.jpg)
 
@@ -54,12 +57,13 @@ them behind the rail and projects their forward lean from the courtyard eye.
 
 #### Listeners above the musicians
 
-Both sheets used the bundled [painting reproduction](../../shared/src/commonMain/composeResources/drawable/musicians_portrait.webp) as their ImageGen style reference. The two 2 × 2 studies are packed in reading order into the upper and lower rows of the master.
+The pose studies used the previous cast for their faces and costumes, and
+the bundled painting for the treatment of figures and textiles. [Painting reference](../../shared/src/commonMain/composeResources/drawable/musicians_portrait.webp)
 
-> Paint waist-up listeners for the balcony in *Two Musician Girls*. Use the small, precise strokes around the musicians’ eyes, noses and hands, the warm ivory light and cool shadows, and fine gold marks that follow the cloth. View them from the courtyard floor looking up. Vary the face shape, age, hair, garment cut, headwear and gaze of every person. Keep the forearms and hands visible above an imaginary rail. Isolate four groups per sheet on transparency.
+> Repose the listeners from the courtyard floor looking up into the arcade. The musicians play one storey below them. Turn the faces and eyes in the left bays down and to the right, and those in the right bays down and to the left. Let each listener take their weight differently. Foreshorten the nearer sleeve, show the underside of the wrist and let the fingers curl over an imaginary stone cap. Keep the faces, period clothing and small gold marks from the painting. Isolate each group on transparency.
 
-- **First study.** An older woman in a rust-and-ivory turban leans beside a boy in a lapis waistcoat. An auburn-haired woman in a fitted madder-red coat extends her empty fingers. A mustachioed man in a dark standing-collar coat speaks to a young woman with a green cap and a long braid. A silver-bearded elder gathers the lapel of his saffron-striped kaftan.
-- **Second study.** A woman in an indigo headwrap reaches from a broad teal sleeve. A silver-haired elder, a curly-haired teenager and a tall woman in mulberry stripes listen together. A woman in profile holds an ivory fan against her blue velvet jacket. A shopkeeper in a short embroidered vest shares a laugh with a woman in a burgundy kerchief.
+- The two petal throwers follow their handfuls down toward the players. The woman with the fan lowers it to see over the rail. The two people at the far right lean shoulder to shoulder toward the same performance.
+- In the central bay the curly-haired listener rests on both forearms, ahead of the two taller women. The gentleman in saffron stripes braces an elbow and watches from the left.
 
 #### Hand for the chess close-up
 

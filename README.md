@@ -233,7 +233,7 @@ tambourine duet. The seated player lifts her tambourine from the rug on the
 opening phrase. She supports its lower rim with one hand and alternates
 skin strikes, rim taps and shakes. ImageGen supplied the raised playing pose,
 the fabric revealed by the lift, the courtyard illustration and the balcony figures viewed from below.
-Drag down to tilt your head up and see the women waving from the balcony.
+Drag down to look up at the listeners leaning over the stone rail toward the duet.
 Their handfuls of rose and ochre petals flutter down toward the musicians.
 Drag sideways to find the inlaid doorway on the left and the daylight through
 the tiled wall’s stone lattice window on the right. Choose **‹ Painting** to return to the study,
