@@ -16,7 +16,8 @@ DRAWABLES = Path(__file__).resolve().parents[2] / "shared/src/commonMain/compose
 CHESS_PANORAMA = (0, 2345, 2530, 558)
 # The wide study extends the registered musicians' painting 1314 pixels to the left.
 # The animated layers still use the narrow study's origin and the same focal length.
-COURTYARD = (0, 1410, 1132 + 1314, 2784)
+WIDE_FRONT_OFFSET = 1314
+COURTYARD = (0, 1410, 1132 + WIDE_FRONT_OFFSET, 2784)
 
 
 def smooth(start, end, value):
@@ -59,6 +60,49 @@ def mirror(value, span):
 
 def grain(image, x, y):
     return sample(image, mirror(x, image.shape[1] - 1), mirror(y, image.shape[0] - 1))
+
+
+def sky_noise(u, v):
+    """Smooth value noise over a fixed lattice on the cloud plane."""
+    iu, iv = np.floor(u), np.floor(v)
+    blend_u, blend_v = smooth(0, 1, u - iu), smooth(0, 1, v - iv)
+    iu, iv = iu.astype(np.int32).astype(np.uint32), iv.astype(np.int32).astype(np.uint32)
+
+    def corner(x, y):
+        value = x * np.uint32(0x9E3779B1) ^ y * np.uint32(0x85EBCA77)
+        value = (value ^ (value >> 16)) * np.uint32(0x7FEB352D)
+        value = (value ^ (value >> 15)) * np.uint32(0x846CA68B)
+        return (value >> 8).astype(np.float32) / 16777216
+
+    a, b = corner(iu, iv), corner(iu + 1, iv)
+    c, d = corner(iu, iv + 1), corner(iu + 1, iv + 1)
+    top, bottom = a + (b - a) * blend_u, c + (d - c) * blend_u
+    return top + (bottom - top) * blend_v
+
+
+def daylight_sky(x, y, z):
+    elevation = y / np.sqrt(x * x + y * y + z * z)
+    clear = blend(np.array([196, 212, 216]), np.array([127, 174, 197]),
+                  smooth(.70, 1, elevation))
+
+    # Intersect the same overhead plane from every face, including at the zenith.
+    # Stretch the field along the wind, then gently displace its brushy edges.
+    along = (.85 * x + .53 * z) / y
+    across = (-.53 * x + .85 * z) / y
+    u, v = along * 2.6 + 8.1, across * 6.2 + 2.7
+    warp = sky_noise(u * 1.45 + 3.1, v * 1.35 - 6.7) - .5
+    u += warp * .35
+    v += warp * .8
+    broad = sky_noise(u, v)
+    folds = sky_noise(u * 2.25 - 4.9, v * 2.1 + 8.2)
+    edges = sky_noise(u * 5.4 + 7.3, v * 4.75 - 1.9)
+    wisps = sky_noise(u * 12 + 2.5, v * 14 + 9.3)
+    density = .62 * broad + .24 * folds + .10 * edges + .04 * wisps
+    cloud = smooth(.40, .70, density) * .78
+    light = smooth(.40, .69, density + .13 * (folds - .5))
+    paint = blend(np.array([197, 205, 209]), np.array([242, 235, 219]), light)
+    clear += (1.8 * (edges - .5) + 2.0 * (wisps - .5))[..., None]
+    return blend(clear, paint, cloud)
 
 
 class ChessRoom:
@@ -193,6 +237,16 @@ class Courtyard:
                 return np.asarray(image.convert("RGB"), dtype=np.float32)
 
         self.front = study("musicians-front-wide.webp", (5016, 3763))
+        # Clear the painted-in listeners with the registered empty arcade.
+        # The performance draws the new audience even before their first wave.
+        with Image.open(STUDIES / "musicians-high-balcony-lattice.webp") as arcade:
+            left, top, right, bottom = 270, 685, 1995, 995
+            plaster = np.asarray(arcade.crop((left, top, right, bottom)), dtype=np.float32)
+            band = self.front[top:bottom, left + WIDE_FRONT_OFFSET:right + WIDE_FRONT_OFFSET]
+            y, x = np.ogrid[:bottom - top, :right - left]
+            edge = np.minimum(np.minimum(x, right - left - 1 - x),
+                              np.minimum(y, bottom - top - 1 - y))
+            band[:] = blend(band, plaster, smooth(0, 24, edge))
         self.left = study("musicians-side-left.webp", (1448, 1086))
         self.right = study("musicians-side-right.webp", (1448, 1086))
         _, focal, cx, _ = COURTYARD
@@ -260,24 +314,25 @@ class Courtyard:
         left_u, right_u = self.side_columns(pz[floor])
         color[floor] = self.floor(px[floor], pz[floor], left_u, right_u,
                                   self.back_column(px[floor]))
-        elevation = y[sky] / np.sqrt(x[sky] ** 2 + y[sky] ** 2 + z[sky] ** 2)
-        color[sky] = blend(np.array([217, 225, 222]), np.array([153, 189, 207]),
-                           smooth(.72, 1., elevation))
+        color[sky] = daylight_sky(x[sky], y[sky], z[sky])
         return color
 
-def faces(size):
-    ramp = (2 * (np.arange(size, dtype=np.float32) + .5) / size) - 1
+
+def faces(size, gutter=0):
+    # Continue each face's rays past its edges while keeping the core texels registered.
+    ramp = (2 * (np.arange(-gutter, size + gutter, dtype=np.float32) + .5) / size) - 1
     a, b = np.meshgrid(ramp, ramp)
     one = np.ones_like(a)
     return ((a, -b, one), (one, -b, -a), (-a, -b, -one),
             (-one, -b, a), (a, one, b), (a, -one, -b))
 
 
-def build(scene, filename, size):
-    atlas = Image.new("RGB", (size * 3, size * 2))
-    for index, ray in enumerate(faces(size)):
+def build(scene, filename, size, gutter=0):
+    stride = size + 2 * gutter
+    atlas = Image.new("RGB", (stride * 3, stride * 2))
+    for index, ray in enumerate(faces(size, gutter)):
         pixels = np.uint8(np.clip(np.rint(scene(ray)), 0, 255))
-        atlas.paste(Image.fromarray(pixels), (index % 3 * size, index // 3 * size))
+        atlas.paste(Image.fromarray(pixels), (index % 3 * stride, index // 3 * stride))
     atlas.save(filename, quality=92, method=6)
 
 
@@ -291,7 +346,7 @@ def main():
     if args.scene in ("chess", "both"):
         build(ChessRoom(), args.output / "museum_chess_room_cube.webp", args.size)
     if args.scene in ("courtyard", "both"):
-        build(Courtyard(), args.output / "musicians_courtyard_cube.webp", args.size)
+        build(Courtyard(), args.output / "musicians_courtyard_cube.webp", args.size, gutter=16)
 
 
 if __name__ == "__main__":

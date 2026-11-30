@@ -150,10 +150,10 @@ private class PaintedPart(
 
 // The 2388 × 3763 front contains the native portrait at (748, 2266).
 // The camera and audience rig use one scene unit per three study pixels.
-private const val PORTRAIT_SCALE = 1f / 3f
+internal const val PORTRAIT_SCALE = 1f / 3f
 private val portraitInCourtyard = Offset(748f, 2266f) * PORTRAIT_SCALE
-private val courtyardEye = Offset(1132f, 2784f) * PORTRAIT_SCALE
-private const val COURTYARD_FOCAL = 1410f * PORTRAIT_SCALE
+internal val courtyardEye = Offset(1132f, 2784f) * PORTRAIT_SCALE
+internal const val COURTYARD_FOCAL = 1410f * PORTRAIT_SCALE
 
 /** The opaque center replaces the painted-in duet with the clean plate under the moving figures. */
 private class PortraitBackdrop(room: ImageBitmap) {
@@ -202,7 +202,7 @@ internal class MusiciansPerformance(
     private val farShoulder = Joint(430f, 693f)
     private val backdrop = PortraitBackdrop(room)
     private val petals = CourtyardPetals()
-    private val camera = PaintedRoomCamera(courtyard)
+    private val camera = PaintedRoomCamera(courtyard, gutter = 16)
     private val wall = PaintedPlane.study(courtyardEye.x, courtyardEye.y, COURTYARD_FOCAL)
     private val portrait = Rect(portraitInCourtyard, Size(musiciansCanvas.width * PORTRAIT_SCALE, musiciansCanvas.height * PORTRAIT_SCALE))
     val focal get() = camera.focal
@@ -222,9 +222,7 @@ internal class MusiciansPerformance(
         )
         camera.draw(this)
         wall.project(camera)
-        if (audienceSeconds >= 0.0 && wall.visible(BalconyAudience.bounds, size)) withTransform({ transform(wall.matrix) }) {
-            audience.draw(this, audienceSeconds)
-        }
+        audience.draw(this, wall, audienceSeconds.coerceAtLeast(0.0))
         if (wall.visible(portrait, size)) withTransform({
             transform(wall.matrix)
             translate(portraitInCourtyard.x, portraitInCourtyard.y)

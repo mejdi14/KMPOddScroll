@@ -36,16 +36,27 @@ python3 scripts/museum/build_room_cubes.py --scene chess
 
 Run `python3 scripts/museum/build_room_cubes.py` to rebuild both room cubemaps.
 The musicians’ courtyard uses `musicians-front-wide.webp` for the seven bays
-between its front corner columns. The original portrait and balcony listeners
-sit 1314 pixels farther right in this study, at their original scale. Each side
+between its front corner columns. The original portrait sits 1314 pixels
+farther right in this study, at its original scale. Each side
 arcade turns at the outer column and follows the rail, slab and plinth heights
 on that side of the façade. The front rug and the side thresholds meet on one
 horizontal paving plane.
+
+The empty arcade study supplies the plaster behind the animated listeners.
+Run `python3 scripts/musicians/balcony.py` to prepare the eight groups from
+the painted cutouts in `scripts/musicians/balcony-study.webp`. The rig places
+them behind the rail and projects their forward lean from the courtyard eye.
 
 [Preview the studio](studio-preview.jpg)
 
 <details>
 <summary>ImageGen prompts for the source artwork</summary>
+
+#### Listeners above the musicians
+
+Generate a landscape-format transparent PNG cutout sheet of painted balcony spectators for Osman Hamdi Bey's late 19th-century Ottoman courtyard. Beautiful naturalistic academic oil painting with finely modeled faces, subdued cream limestone reflected daylight, restrained antique earth pigments, visible fine brushwork. A contact sheet, FOUR equal columns by TWO equal rows. EXACTLY EIGHT isolated group cutouts, a group centered wholly INSIDE each equal grid cell, transparent gutters and padding, no markings or dividers. SAME camera looking up from the courtyard almost 40 degrees below their rail: see undersides of forearms, wrapped scarf hems and chins, noses and jawlines modeled for this view. Figures slightly bend forward with gazes down toward musicians beneath them, alternate three-quarter face orientation. Paint each group from head through waist and forearms, calmly interacting or leaning with elbows on an invisible parapet, leave naturally hanging hands visible above waist. Head and forearms fully inside the cell. No actual balustrade, no props except stated flowers/fan, absolutely no backgrounds, floors, cast shadows or panels. Authentic styles of Ottoman women and families of the 1880s, varied adult faces, age, hair, drapery, ochre, faded blue, earthy rose, olive, umber.
+
+Specific groups reading order: upper left, a woman in olive with a small older child leaning curiously beside her; upper second, a single tall adult in dusty rose with a prominent petal-tossing arm bent at the elbow and hand held over the imagined railing away from her face; upper third, two women one in cream head wrap and one russet exchanging a quiet word while glancing down; upper fourth, a grey-bearded gentleman in muted coat with a fez. Lower left, a woman in soft blue with one clearly extended petal-scattering hand looking directly down at the duet; lower second, three women of varied ages in sage, warm cream and plum, grouped intimately and leaning in different directions; lower third, woman with loosely covered hair in faded terracotta holding a small closed fan with both hands at waist; lower fourth, an older couple in modest layered robes watching with easy smiles. Eight separate clusters each with ample transparent clearance from the next. The silhouettes should read convincingly from below, shoulders at varied angles, lively natural asymmetry, gallery quality rather than cartoon, cut paper or modern fashion. No text.
 
 #### Hand for the chess close-up
 
