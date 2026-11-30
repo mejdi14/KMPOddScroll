@@ -8,11 +8,6 @@ import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.unit.IntRect
 import com.example.kmp_odd_scroll.showcase.internal.lerp
 import com.example.kmp_odd_scroll.showcase.internal.smoothstep
-import kotlin.math.PI
-import kotlin.math.cos
-import kotlin.math.sin
-
-internal const val TOSS_PERIOD = 9.0
 
 // Positions in the wide facade study. Each cutout is painted looking up from
 // the courtyard. Its height on the wall allows for foreshortening from below.
@@ -22,7 +17,7 @@ private const val LEDGE_ROW = 416f
 internal const val THROW_HAND_RELIEF = .08f
 private const val RAIL_Y = 940f
 
-private enum class BalconyGroup(
+internal enum class BalconyGroup(
     centerX: Int, private val width: Int, private val height: Int, val faces: List<PaintedFace>,
     val wave: BalconyWave? = null,
 ) {
@@ -55,60 +50,9 @@ private enum class BalconyGroup(
     ).inflate(26f) // Include the sweep of a raised hand at the edge of the view.
 }
 
-/** One turn of the forearm carries both its painted fingers and their handful of petals. */
-internal enum class BalconyToss(
-    private val elbow: Offset, private val wrist: Offset, private val fingers: Offset,
-    val releaseTime: Double, private val releaseAngle: Float,
-) {
-    Rose(BalconyGroup.Rose.point(288f, 401f), BalconyGroup.Rose.point(349f, 342f),
-        BalconyGroup.Rose.point(433f, 393f), .85, -12f),
-    Blue(BalconyGroup.Blue.point(154f, 384f), BalconyGroup.Blue.point(93f, 421f),
-        BalconyGroup.Blue.point(36f, 472f), 5.35, 13f);
-
-    val releasePoint = handAt(releaseAngle)
-
-    fun handAt(degrees: Float): Offset {
-        val angle = (degrees * PI / 180.0).toFloat()
-        val hand = fingers - elbow
-        return elbow + Offset(
-            hand.x * cos(angle) - hand.y * sin(angle),
-            hand.x * sin(angle) + hand.y * cos(angle),
-        )
-    }
-
-    fun handDisplacement(degrees: Float) = handAt(degrees) - fingers
-
-    /** Follow the bend at the wrist and fade movement into the sleeve around the elbow. */
-    fun armWeight(point: Offset): Float {
-        fun distanceToSegment(start: Offset, end: Offset): Float {
-            val segment = end - start
-            val fromStart = point - start
-            val t = ((fromStart.x * segment.x + fromStart.y * segment.y) / segment.getDistanceSquared()).coerceIn(0f, 1f)
-            return (fromStart - segment * t).getDistance()
-        }
-        val arm = fingers - elbow
-        val local = point - elbow
-        val along = ((local.x * arm.x + local.y * arm.y) / arm.getDistanceSquared()).coerceIn(0f, 1f)
-        val distance = minOf(distanceToSegment(elbow, wrist), distanceToSegment(wrist, fingers))
-        return along * (1f - smoothstep(3.5f, 10f, distance))
-    }
-
-    fun angle(elapsed: Double): Float {
-        val sinceWindup = elapsed - releaseTime + .8
-        if (sinceWindup < 0.0) return 0f
-        val t = (sinceWindup % TOSS_PERIOD).toFloat()
-        val swing = lerp(-releaseAngle * smoothstep(0f, .54f, t), releaseAngle, smoothstep(.54f, .8f, t))
-        return swing * (1f - smoothstep(1.15f, 1.95f, t))
-    }
-}
-
 /** The atlas registers resting elbows to the stone cap; fingers and cuffs can hang over it. */
 private class BalconyFigures(atlas: ImageBitmap, val group: BalconyGroup) {
-    private val toss = when (group) {
-        BalconyGroup.Rose -> BalconyToss.Rose
-        BalconyGroup.Blue -> BalconyToss.Blue
-        else -> null
-    }
+    private val toss = BalconyToss.entries.firstOrNull { it.group == group }
     private val atlasX = group.ordinal % 4 * CELL
     private val atlasY = group.ordinal / 4 * CELL_HEIGHT
     private val mesh = PaintedMesh(atlas, 0, 0, spacing = 12,
@@ -120,7 +64,8 @@ private class BalconyFigures(atlas: ImageBitmap, val group: BalconyGroup) {
         private val rest = group.point(pixel.x, pixel.y)
         val faces = listeners.map { FaceInfluence(it, pixel, LEDGE_ROW) }.filter { it.weight > 0f }.toTypedArray()
         private val totalWeight = faces.fold(0f) { sum, face -> sum + face.weight }
-        val tossing = toss?.armWeight(rest) ?: 0f
+        private val throwWeights = toss?.weights(pixel)
+        private val tossing = throwWeights?.hand ?: 0f
         private val share = (1f - tossing) / totalWeight.coerceAtLeast(1f)
         val aboveRail = LEDGE_ROW - pixel.y
         val relief = lerp(-.055f * smoothstep(0f, 85f, aboveRail) +
@@ -132,10 +77,11 @@ private class BalconyFigures(atlas: ImageBitmap, val group: BalconyGroup) {
             return offset * share
         }
 
-        fun position(pixel: Offset): Offset {
-            if (faces.isEmpty()) return rest
+        fun position(pixel: Offset, pose: ThrowPose?): Offset {
+            if (pose == null && faces.isEmpty()) return rest
             val p = pixel + shift()
-            return group.point(p.x, p.y)
+            val moved = if (pose != null && throwWeights != null) pose.move(p, throwWeights) else p
+            return group.point(moved.x, moved.y)
         }
     }
 
@@ -144,11 +90,12 @@ private class BalconyFigures(atlas: ImageBitmap, val group: BalconyGroup) {
 
     fun draw(scope: DrawScope, elapsed: Double, lookShift: Offset) {
         val wake = smoothstep(0f, .85f, elapsed.toFloat())
-        for (listener in listeners) listener.update(elapsed, wake)
-        val hand = toss?.handDisplacement(toss.angle(elapsed)) ?: Offset.Zero
+        val pose = toss?.pose(toss.timeFromRelease(elapsed))
+        val idle = wake * (1f - .85f * (pose?.attention ?: 0f))
+        for (listener in listeners) listener.update(elapsed, idle)
         mesh.draw(scope) { i, pixel ->
             val joint = joints[i]
-            joint.position(pixel) + hand * joint.tossing + lookShift * joint.relief
+            joint.position(pixel, pose) + lookShift * joint.relief
         }
         if (arm != null && cuff != null) {
             val shift = cuff.shift()

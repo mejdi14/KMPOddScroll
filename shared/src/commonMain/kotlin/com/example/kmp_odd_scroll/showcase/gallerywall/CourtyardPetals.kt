@@ -10,12 +10,18 @@ import com.example.kmp_odd_scroll.showcase.internal.lerp
 import com.example.kmp_odd_scroll.showcase.internal.smoothstep
 import kotlin.math.abs
 import kotlin.math.cos
+import kotlin.math.exp
 import kotlin.math.sin
 import kotlin.random.Random
 
 internal class CourtyardPetals {
     private data class Petal(
-        val delay: Float,
+        val slipTime: Float,
+        val handfulOffset: Offset,
+        val heldAngle: Float,
+        val releaseAngle: Float,
+        val origin: Offset,
+        val releaseVelocity: Offset,
         val fallTime: Float,
         val landing: Offset,
         val size: Float,
@@ -37,7 +43,9 @@ internal class CourtyardPetals {
         val dryStroke = light
     }
 
-    private class Throw(val toss: BalconyToss, val petals: List<Petal>)
+    private class Throw(val toss: BalconyToss, val petals: List<Petal>) {
+        val lastArrival = petals.maxOf { it.slipTime + it.fallTime }
+    }
 
     // Rose and ochre tones from the sleeve, carpet motifs and petals on the painted floor.
     private val paints = listOf(
@@ -79,53 +87,72 @@ internal class CourtyardPetals {
         if (opacity <= 0f) return
         for (throwing in throws) {
             val toss = throwing.toss
-            val sinceFirstThrow = elapsed - toss.releaseTime
-            val windup = sinceFirstThrow + .8
-            if (windup >= 0.0) {
-                val t = (windup % TOSS_PERIOD).toFloat()
-                val handful = smoothstep(0f, .32f, t) * (1f - smoothstep(.8f, 1.13f, t))
-                if (handful > 0f) {
-                    val hand = toss.handAt(toss.angle(elapsed)) + handShift
-                    if (gallery.inFront(hand)) for (i in 0..2) {
-                        scope.withTransform({
-                            transform(gallery.matrix)
-                            translate(hand.x + (i - 1) * 2.2f, hand.y - 1.5f)
-                            rotate((i - 1) * 38f, Offset.Zero)
-                            scale(5.8f, 4.4f, Offset.Zero)
-                        }) { drawPetal(throwing.petals[i].paint, face = 1f, alpha = opacity * handful) }
-                    }
+            val sinceFirstWindup = elapsed - toss.releaseTime + TOSS_WINDUP
+            if (sinceFirstWindup < 0.0) continue
+            val time = toss.timeFromRelease(elapsed)
+            // The previous throw can still be settling during this windup.
+            val previousTime = time + TOSS_PERIOD.toFloat()
+            if (sinceFirstWindup >= TOSS_PERIOD && previousTime < throwing.lastArrival) {
+                for (petal in throwing.petals) {
+                    drawReleasedPetal(scope, gallery, petal, previousTime - petal.slipTime, opacity, handShift)
                 }
             }
-            if (sinceFirstThrow < 0.0) continue
-            val sinceRelease = (sinceFirstThrow % TOSS_PERIOD).toFloat()
-            val release = toss.releasePoint + handShift
-            for (petal in throwing.petals) {
-                val age = sinceRelease - petal.delay
-                val progress = age / petal.fallTime
-                if (age <= 0f || progress >= 1f) continue
 
-                // Give each petal a small upward toss before the fall takes over.
-                val lift = 22f * smoothstep(0f, .12f, age) * (1f - smoothstep(.12f, .65f, age))
-                val descent = progress * (1.10f - .10f * progress)
-                val settle = smoothstep(.88f, 1f, progress)
-                val gust = smoothstep(0f, .65f, age) * (1f - settle)
-                val x = lerp(release.x, petal.landing.x, smoothstep(0f, 1f, progress)) +
-                    gust * (petal.drift * sin(age * 1.7f + petal.phase) + 7f * sin(age * 3.2f))
-                val y = lerp(release.y, petal.landing.y, descent) - lift +
-                    6f * gust * sin(age * 2.8f + petal.phase)
-                if (!gallery.inFront(Offset(x, y))) continue
-                val face = cos(age * petal.flutter + petal.phase)
-                val angle = 42f * sin(age * 2.6f + petal.phase) * (1f - settle)
-                val scale = petal.size * (.38f + .62f * progress)
-                val alpha = opacity * smoothstep(0f, .12f, age) * (1f - settle) * (.73f + .27f * abs(face))
-                scope.withTransform({
-                    transform(gallery.matrix)
-                    translate(x, y)
-                    rotate(angle, Offset.Zero)
-                    scale(scale, scale * lerp(.18f + .82f * abs(face), .26f, settle), Offset.Zero)
-                }) { drawPetal(petal.paint, face, alpha) }
+            val pose = if (time < throwing.petals.last().slipTime) toss.pose(time) else null
+            val heldAlpha = opacity * smoothstep(-TOSS_WINDUP.toFloat(), -.62f, time)
+            for (petal in throwing.petals) {
+                if (time < petal.slipTime) {
+                    val slot = toss.handPoint(petal.handfulOffset, pose) + handShift
+                    if (heldAlpha > 0f && gallery.inFront(slot)) {
+                        scope.withTransform({
+                            transform(gallery.matrix)
+                            translate(slot.x, slot.y)
+                            rotate(petal.heldAngle + (pose?.handDegrees ?: 0f), Offset.Zero)
+                            scale(5.8f, 4.4f, Offset.Zero)
+                        }) { drawPetal(petal.paint, face = 1f, alpha = heldAlpha) }
+                    }
+                } else {
+                    drawReleasedPetal(scope, gallery, petal, time - petal.slipTime, opacity, handShift)
+                }
             }
         }
+    }
+
+    private fun drawReleasedPetal(
+        scope: DrawScope,
+        gallery: PaintedPlane,
+        petal: Petal,
+        age: Float,
+        opacity: Float,
+        handShift: Offset,
+    ) {
+        val progress = age / petal.fallTime
+        if (progress >= 1f) return
+
+        // Drag dissipates the impulse from the wrist. The fall approaches a steady speed.
+        val dragTime = .36f
+        val launchTravel = dragTime * (1f - exp(-age / dragTime))
+        val descent = (age - launchTravel) / (petal.fallTime - dragTime)
+        val settle = smoothstep(.88f, 1f, progress)
+        val gust = smoothstep(0f, .65f, age) * (1f - settle)
+        val origin = petal.origin + handShift + petal.releaseVelocity * launchTravel
+        val x = lerp(origin.x, petal.landing.x, smoothstep(0f, 1f, progress)) +
+            gust * (petal.drift * sin(age * 1.7f + petal.phase) + 7f * sin(age * 3.2f))
+        val y = lerp(origin.y, petal.landing.y, descent) + 6f * gust * sin(age * 2.8f + petal.phase)
+        if (!gallery.inFront(Offset(x, y))) return
+
+        val rollIn = smoothstep(0f, .22f, age)
+        val face = lerp(1f, cos(age * petal.flutter + petal.phase), rollIn)
+        val angle = lerp(petal.releaseAngle, 42f * sin(age * 2.6f + petal.phase), rollIn) * (1f - settle)
+        val scale = lerp(5.8f, petal.size * (.38f + .62f * progress), rollIn)
+        val thickness = lerp(4.4f / 5.8f, .18f + .82f * abs(face), rollIn)
+        val alpha = opacity * (1f - settle) * (.73f + .27f * abs(face))
+        scope.withTransform({
+            transform(gallery.matrix)
+            translate(x, y)
+            rotate(angle, Offset.Zero)
+            scale(scale, scale * lerp(thickness, .26f, settle), Offset.Zero)
+        }) { drawPetal(petal.paint, face, alpha) }
     }
 
     private fun DrawScope.drawPetal(paint: PetalPaint, face: Float, alpha: Float) {
@@ -136,8 +163,22 @@ internal class CourtyardPetals {
     private fun makeThrow(toss: BalconyToss, seed: Int): Throw {
         val random = Random(seed)
         val petals = List(9) { index ->
+            val slipTime = -.05f + index * .016f + random.nextFloat() * .012f
+            val column = index % 3 - 1
+            val row = index / 3
+            val slot = Offset(toss.direction * (column * 8f - row * 2f), -2f - row * 4f)
+            val heldAngle = column * 38f + (row - 1) * 12f
+            val releasePose = toss.pose(slipTime)
+            val sampleStep = .002f
+            val releaseVelocity = (toss.handPoint(slot, toss.pose(slipTime + sampleStep)) -
+                toss.handPoint(slot, toss.pose(slipTime - sampleStep))) / (2f * sampleStep)
             Petal(
-                delay = index * .038f + random.nextFloat() * .035f,
+                slipTime = slipTime,
+                handfulOffset = slot,
+                heldAngle = heldAngle,
+                releaseAngle = heldAngle + (releasePose?.handDegrees ?: 0f),
+                origin = toss.handPoint(slot, releasePose),
+                releaseVelocity = releaseVelocity,
                 fallTime = 7.2f + random.nextFloat() * 1.35f,
                 landing = Offset(
                     x = 265f + index * 28f + random.nextFloat() * 18f,
