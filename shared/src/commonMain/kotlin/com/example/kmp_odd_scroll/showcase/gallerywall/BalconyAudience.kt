@@ -23,16 +23,18 @@ internal const val THROW_HAND_RELIEF = .08f
 private const val RAIL_Y = 940f
 
 private enum class BalconyGroup(
-    centerX: Int, private val width: Int, private val height: Int, val heads: List<Offset>,
+    centerX: Int, private val width: Int, private val height: Int, val faces: List<PaintedFace>,
+    val wave: BalconyWave? = null,
 ) {
-    Family(484, 338, 422, listOf(Offset(267f, 133f), Offset(358f, 266f))),
-    Rose(1755, 283, 391, listOf(Offset(267f, 273f))),
-    Friends(3770, 373, 497, listOf(Offset(104f, 169f), Offset(230f, 155f))),
-    Gentleman(1035, 255, 367, listOf(Offset(281f, 248f))),
-    Blue(3100, 300, 397, listOf(Offset(246f, 223f))),
-    Trio(2470, 512, 605, listOf(Offset(153f, 283f), Offset(204f, 369f), Offset(291f, 278f))),
-    Fan(1242, 233, 336, listOf(Offset(354f, 228f))),
-    Couple(4505, 375, 466, listOf(Offset(177f, 272f), Offset(329f, 259f)));
+    Family(484, 338, 422, listOf(PaintedFace(287, 173, 283, 201, 42), PaintedFace(333, 271, 333, 293, 32)), BalconyWave.Boy),
+    Rose(1755, 283, 391, listOf(PaintedFace(278, 262, 288, 298, 46))),
+    Friends(3770, 373, 497, listOf(PaintedFace(80, 192, 86, 219, 39), PaintedFace(199, 171, 205, 201, 43)), BalconyWave.Friend),
+    Gentleman(1035, 255, 367, listOf(PaintedFace(309, 243, 299, 290, 49))),
+    Blue(3100, 300, 397, listOf(PaintedFace(228, 216, 246, 257, 52))),
+    Trio(2470, 512, 605, listOf(PaintedFace(143, 257, 135, 283, 30), PaintedFace(208, 293, 211, 315, 30),
+        PaintedFace(317, 241, 331, 260, 33)), BalconyWave.Child),
+    Fan(1242, 233, 336, listOf(PaintedFace(379, 214, 362, 248, 43))),
+    Couple(4505, 375, 466, listOf(PaintedFace(88, 253, 102, 284, 43), PaintedFace(251, 247, 266, 273, 37)), BalconyWave.Woman);
 
     private val left = centerX - width / 2f - 1314f
 
@@ -50,7 +52,7 @@ private enum class BalconyGroup(
     val bounds = Rect(
         minOf(left * PORTRAIT_SCALE, point(0f, 0f).x), point(0f, 0f).y,
         maxOf((left + width) * PORTRAIT_SCALE, point(CELL.toFloat(), 0f).x), point(0f, CELL_HEIGHT.toFloat()).y,
-    ).inflate(4f) // Allow for the head turn and the tossing hand at the edge of the view.
+    ).inflate(26f) // Include the sweep of a raised hand at the edge of the view.
 }
 
 /** One turn of the forearm carries both its painted fingers and their handful of petals. */
@@ -109,39 +111,49 @@ private class BalconyFigures(atlas: ImageBitmap, val group: BalconyGroup) {
     }
     private val atlasX = group.ordinal % 4 * CELL
     private val atlasY = group.ordinal / 4 * CELL_HEIGHT
-    private val mesh = PaintedMesh(atlas, 0, 0, spacing = 22,
+    private val mesh = PaintedMesh(atlas, 0, 0, spacing = 12,
         source = IntRect(atlasX, atlasY, atlasX + CELL, atlasY + CELL_HEIGHT))
-    private val rest = mesh.points.map { group.point(it.x, it.y) }
-    private val movement = Array(group.heads.size) { Offset.Zero }
+    private val listeners = group.faces.mapIndexed { i, face -> ListenerMotion(face, group.ordinal * 3 + i) }
+    private val arm = group.wave?.let { WavingArm(atlas, it) }
 
-    private class Weight(val head: Int, val nod: Float, val arm: Float, val relief: Float)
-
-    private val weights = mesh.points.mapIndexed { i, pixel ->
-        val index = group.heads.indices.minBy { (group.heads[it] - pixel).getDistanceSquared() }
-        val delta = pixel - group.heads[index]
-        val radius = Offset(delta.x / 87f, delta.y / 120f).getDistance()
-        val arm = toss?.armWeight(rest[i]) ?: 0f
+    private inner class Joint(pixel: Offset) {
+        private val rest = group.point(pixel.x, pixel.y)
+        val faces = listeners.map { FaceInfluence(it, pixel, LEDGE_ROW) }.filter { it.weight > 0f }.toTypedArray()
+        private val totalWeight = faces.fold(0f) { sum, face -> sum + face.weight }
+        val tossing = toss?.armWeight(rest) ?: 0f
+        private val share = (1f - tossing) / totalWeight.coerceAtLeast(1f)
         val aboveRail = LEDGE_ROW - pixel.y
-        val face = 1f - smoothstep(.30f, 1f, radius)
-        val nod = face * smoothstep(0f, 45f, aboveRail) * (1f - arm)
-        // Signed inverse depth relative to the rail. Bodies stand back in the bay;
-        // faces project forward from shoulders, and the lower fingers curl over the cap.
-        val relief = -.055f * smoothstep(0f, 85f, aboveRail) +
-            .10f * nod + .045f * smoothstep(0f, 30f, -aboveRail)
-        Weight(index, nod, arm, lerp(relief, THROW_HAND_RELIEF, arm))
+        val relief = lerp(-.055f * smoothstep(0f, 85f, aboveRail) +
+            .10f * totalWeight.coerceAtMost(1f) + .045f * smoothstep(0f, 30f, -aboveRail), THROW_HAND_RELIEF, tossing)
+
+        fun shift(): Offset {
+            var offset = Offset.Zero
+            for (face in faces) offset += face.shift()
+            return offset * share
+        }
+
+        fun position(pixel: Offset): Offset {
+            if (faces.isEmpty()) return rest
+            val p = pixel + shift()
+            return group.point(p.x, p.y)
+        }
     }
 
+    private val joints = mesh.points.map { Joint(it) }
+    private val cuff = arm?.let { Joint(it.wave.cuff) }
+
     fun draw(scope: DrawScope, elapsed: Double, lookShift: Offset) {
-        val t = (elapsed % 3600.0).toFloat()
-        val wake = smoothstep(0f, .65f, t)
-        for (i in movement.indices) {
-            val phase = group.ordinal * 1.7f + i * 2.3f
-            movement[i] = Offset(1.15f * sin(t * 1.14f + phase), .85f * sin(t * 1.48f + phase)) * wake
-        }
+        val wake = smoothstep(0f, .85f, elapsed.toFloat())
+        for (listener in listeners) listener.update(elapsed, wake)
         val hand = toss?.handDisplacement(toss.angle(elapsed)) ?: Offset.Zero
-        mesh.draw(scope) { i, _ ->
-            val w = weights[i]
-            rest[i] + movement[w.head] * w.nod + hand * w.arm + lookShift * w.relief
+        mesh.draw(scope) { i, pixel ->
+            val joint = joints[i]
+            joint.position(pixel) + hand * joint.tossing + lookShift * joint.relief
+        }
+        if (arm != null && cuff != null) {
+            val shift = cuff.shift()
+            val parallax = lookShift * cuff.relief
+            arm.draw(scope, elapsed) { p -> group.point(p.x + shift.x, p.y + shift.y) + parallax }
         }
     }
 }

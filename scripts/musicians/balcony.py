@@ -2,7 +2,7 @@
 import argparse
 from pathlib import Path
 
-from PIL import Image, ImageChops, ImageFilter
+from PIL import Image, ImageChops, ImageDraw, ImageFilter
 
 ROOT = Path(__file__).resolve().parents[2]
 OUTPUT = ROOT / "shared/src/commonMain/composeResources/drawable/musicians_balcony.webp"
@@ -14,6 +14,33 @@ PADDING = 10
 LEDGE_ROW = 416
 # The painted rail contact in each group under the original bottom alignment.
 CONTACT_ROWS = (397, 350, 402, 373, 362, 412, 366, 380)
+WAVES = Path(__file__).with_name("balcony-waves.webp")
+# Atlas slot, sheet crop, rail contact in sheet pixels, and original silhouette width.
+WAVE_GROUPS = (
+    (0, (0, 0, 586, 700), 567, 406),      # Family
+    (2, (586, 0, 1173, 700), 565, 426),   # Friends
+    (5, (0, 700, 579, 1341), 1197, 426),  # Trio
+    (7, (579, 700, 1173, 1341), 1198, 426),  # Couple
+)
+# Polygons in registered cell pixels. Each ends a few pixels inside the cuff.
+# The last value is the start of the overlap retained underneath the sprite.
+FOREARMS = (
+    (((363, 222), (426, 222), (429, 283), (414, 305), (420, 334), (418, 351),
+      (412, 363), (403, 368), (393, 364), (383, 354), (379, 337), (384, 318),
+      (381, 300), (366, 288), (363, 269)), 357),
+    (((319, 105), (414, 105), (414, 173), (397, 202), (394, 212), (397, 225),
+      (397, 235), (386, 240), (375, 238), (362, 232), (353, 223), (349, 213),
+      (347, 200), (331, 190), (318, 176)), 230),
+    (((229, 253), (282, 253), (282, 280), (277, 300), (269, 315), (272, 338),
+      (277, 355), (275, 369), (269, 381), (263, 387), (253, 383), (248, 373),
+      (244, 360), (246, 338), (244, 320), (236, 311), (232, 299),
+      (232, 290), (230, 286)), 376),
+    (((355, 191), (420, 191), (421, 250), (400, 263), (396, 276), (404, 296),
+      (410, 311), (413, 324), (408, 337), (398, 347), (391, 349), (383, 340),
+      (380, 329), (380, 314), (379, 298), (377, 284), (373, 274), (370, 265),
+      (365, 258), (361, 248), (353, 230)), 339),
+)
+SPRITE_GUTTER = 3
 
 
 def ledge_shadow(art, x, y):
@@ -32,7 +59,63 @@ def ledge_shadow(art, x, y):
     return shadow
 
 
-def build(input_path, output_path):
+def wave_groups(input_path):
+    with Image.open(input_path) as image:
+        if image.size != (1173, 1341) or "A" not in image.getbands():
+            raise ValueError("Expected the transparent four-group wave study")
+        source = image.convert("RGBA")
+
+    groups = {}
+    # Ignore stray low-alpha sheet pixels, including the fringe along the split
+    # between the Trio and Couple. Keep the same rail registration after resizing.
+    visible_alpha = [0 if alpha <= 16 else alpha for alpha in range(256)]
+    for slot, crop, rail, width in WAVE_GROUPS:
+        art = source.crop(crop)
+        alpha = art.getchannel("A").point(visible_alpha)
+        bounds = alpha.getbbox()
+        if bounds is None:
+            raise ValueError(f"Empty waving group in atlas slot {slot}")
+        art.putalpha(alpha)
+        art = art.crop(bounds)
+        height = round(art.height * width / art.width)
+        contact = round((rail - crop[1] - bounds[1]) * height / art.height)
+        groups[slot] = (art.resize((width, height), Image.Resampling.LANCZOS), LEDGE_ROW - contact)
+    return groups
+
+
+def split_forearm(cell, outline, overlap_row):
+    supersample = 4
+    mask = Image.new("L", (CELL_SIZE * supersample, CELL_HEIGHT * supersample))
+    ImageDraw.Draw(mask).polygon(
+        [(x * supersample, y * supersample) for x, y in outline], fill=255,
+    )
+    mask = mask.resize(cell.size, Image.Resampling.BOX)
+    original_alpha = cell.getchannel("A")
+    arm_alpha = ImageChops.multiply(original_alpha, mask)
+    bounds = arm_alpha.getbbox()
+    arm = cell.crop(bounds)
+    arm.putalpha(arm_alpha.crop(bounds))
+
+    # Solve for the backing alpha so the two layers reproduce the source
+    # coverage at rest. Keep opaque cuff pixels underneath the base of the arm.
+    body_alpha = original_alpha.load()
+    foreground_alpha = arm_alpha.load()
+    left, top, right, bottom = bounds
+    for y in range(top, bottom):
+        for x in range(left, right):
+            coverage = body_alpha[x, y]
+            if y >= overlap_row and coverage == 255:
+                continue
+            foreground = foreground_alpha[x, y]
+            body_alpha[x, y] = (
+                round(255 * (coverage - foreground) / (255 - foreground))
+                if foreground < 255 else 0
+            )
+    cell.putalpha(original_alpha)
+    return arm
+
+
+def build(input_path, output_path, waves_path=WAVES):
     with Image.open(input_path) as image:
         source_cell = image.width // COLUMNS
         expected_size = (COLUMNS * source_cell, ROWS * source_cell)
@@ -40,23 +123,38 @@ def build(input_path, output_path):
             raise ValueError("Expected a transparent 4 × 2 study with square cells")
         source = image.convert("RGBA")
 
-    atlas = Image.new("RGBA", (COLUMNS * CELL_SIZE, ROWS * CELL_HEIGHT))
+    waves = wave_groups(waves_path)
+    bodies = Image.new("RGBA", (COLUMNS * CELL_SIZE, ROWS * CELL_HEIGHT))
+    arms = []
     art_size = CELL_SIZE - 2 * PADDING
     for row in range(ROWS):
         for column in range(COLUMNS):
-            left, top = column * source_cell, row * source_cell
-            art = source.crop((left, top, left + source_cell, top + source_cell))
-            bounds = art.getchannel("A").getbbox()
-            if bounds is None:
-                raise ValueError(f"Empty listener group in row {row + 1}, column {column + 1}")
-            art = art.crop(bounds)
-            art.thumbnail((art_size, art_size), Image.Resampling.LANCZOS)
+            slot = row * COLUMNS + column
+            if slot in waves:
+                art, y = waves[slot]
+            else:
+                left, top = column * source_cell, row * source_cell
+                art = source.crop((left, top, left + source_cell, top + source_cell))
+                bounds = art.getchannel("A").getbbox()
+                if bounds is None:
+                    raise ValueError(f"Empty listener group in row {row + 1}, column {column + 1}")
+                art = art.crop(bounds)
+                art.thumbnail((art_size, art_size), Image.Resampling.LANCZOS)
+                y = CELL_SIZE - PADDING - art.height + LEDGE_ROW - CONTACT_ROWS[slot]
             x = (CELL_SIZE - art.width) // 2
-            contact = CONTACT_ROWS[row * COLUMNS + column]
-            y = CELL_SIZE - PADDING - art.height + LEDGE_ROW - contact
-            cell = ledge_shadow(art, x, y)
-            cell.alpha_composite(art, (x, y))
-            atlas.paste(cell, (column * CELL_SIZE, row * CELL_HEIGHT))
+            cell = Image.new("RGBA", (CELL_SIZE, CELL_HEIGHT))
+            cell.paste(art, (x, y))
+            if slot in waves:
+                arms.append(split_forearm(cell, *FOREARMS[len(arms)]))
+            shadow = ledge_shadow(cell, 0, 0)
+            shadow.alpha_composite(cell)
+            bodies.paste(shadow, (column * CELL_SIZE, row * CELL_HEIGHT))
+
+    strip_height = max(arm.height for arm in arms) + 2 * SPRITE_GUTTER
+    atlas = Image.new("RGBA", (bodies.width, bodies.height + strip_height))
+    atlas.paste(bodies)
+    for column, arm in enumerate(arms):
+        atlas.paste(arm, (column * CELL_SIZE + SPRITE_GUTTER, bodies.height + SPRITE_GUTTER))
     atlas.save(output_path, lossless=True, method=6)
 
 
@@ -64,6 +162,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("input", nargs="?", type=Path, default=Path(__file__).with_name("balcony-study.webp"),
                         help="Transparent listener study in atlas order")
+    parser.add_argument("--waves", type=Path, default=WAVES, help="Transparent four-group wave study")
     parser.add_argument("--output", type=Path, default=OUTPUT)
     args = parser.parse_args()
-    build(args.input, args.output)
+    build(args.input, args.output, args.waves)

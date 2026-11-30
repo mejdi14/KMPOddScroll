@@ -237,7 +237,8 @@ skin strikes, rim taps and shakes. ImageGen supplied the raised playing pose,
 the fabric revealed by the lift, the courtyard illustration and the balcony figures viewed from below.
 A marble fountain stands on the open paving to the musicians’ left. Water spills from its upper bowl
 and sends ripples across the tiled basin as two swallows circle overhead.
-Drag down to look up at the listeners leaning over the stone rail toward the duet.
+Drag down to look up at the balcony. The listeners lean in, lift their brows and smile.
+Two children, a man in a fez and a woman in red wave to the musicians in turn.
 Their handfuls of rose and ochre petals flutter down toward the musicians.
 Drag sideways to find the inlaid doorway on the left and the daylight through
 the tiled wall’s stone lattice window on the right. Choose **‹ Painting** to return to the study,
