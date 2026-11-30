@@ -219,7 +219,7 @@ the painting facing the players. Drag to turn toward the windows or the right wa
 or tilt up to the ceiling. The view stays where you release it. In the demo, the
 framed painting already shows the mate-in-three puzzle. Tap the board or choose
 **Play chess** to zoom in and play White. Tap or drag a painted piece.
-The girl on the left leans over the board to move Black’s piece. Tap **Hint** to see the next winning
+The left player’s hand reaches into the close-up to move Black’s piece. Tap **Hint** to see the next winning
 move. Your position follows you back to the chess room and into the frame in
 the studio.
 [Painting reproduction via Wikimedia Commons](https://commons.wikimedia.org/wiki/File%3AThe_Chess_Players%2C_John_Lavery_%281929%29.jpg).

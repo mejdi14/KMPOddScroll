@@ -207,7 +207,7 @@ private fun DrawScope.drawPaintedSlide(atlas: ChessPiecePaint, slide: PaintedSli
     if (hand != null) {
         val reach = smoothstep(0f, .34f, t) * (1f - smoothstep(.80f, 1f, t))
         val grip = smoothstep(.30f, .36f, t) * (1f - smoothstep(.75f, .80f, t))
-        hand.draw(this, slide.moving.gripAt(foot, scale), reach, grip)
+        hand.draw(this, slide.moving.gripAt(foot, scale), scale, reach, grip)
     }
 }
 

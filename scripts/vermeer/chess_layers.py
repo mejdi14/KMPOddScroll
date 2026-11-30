@@ -11,9 +11,6 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
-from chess_arm import arm_atlas
-
-
 REFERENCE = (1920, 1228)
 # Grid corners in renderer order: a1, a8, h8, h1.
 BOARD = ((725, 1084), (770, 866), (1131, 866), (1154, 1078))
@@ -342,7 +339,6 @@ def main():
     with Image.open(args.painting) as image:
         source = image.convert("RGB")
         plate, atlas = extract(source)
-        arm_atlas(source).save(args.output / "museum_chess_arm.webp", lossless=True)
     plate.save(args.output / "museum_chess_plate.webp", lossless=True)
     atlas.save(args.output / "museum_chess_pieces.png", optimize=True)
 

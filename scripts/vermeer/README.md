@@ -16,9 +16,9 @@ python3 scripts/vermeer/build.py
 
 The playable chessboard uses the supplied reproduction in `art/chess-players-original.jpg`.
 The chess layer generator prepares the clean board plate and piece sprites in the
-reproduction’s native coordinates for the demo’s mate-in-three puzzle. It also
-traces the left player’s sleeve, hand and bodice and restores the exposed carpet
-so she can lean forward to pick up and place Black’s pieces.
+reproduction’s native coordinates for the demo’s mate-in-three puzzle. Black’s reply
+uses a separate ImageGen cutout, `museum_chess_arm.webp`, painted for the close-up.
+Its thumb and forefinger meet the piece at (645, 483) in the 768 × 512 sprite.
 
 ```sh
 python3 scripts/vermeer/chess_layers.py scripts/vermeer/art/chess-players-original.jpg
@@ -42,6 +42,12 @@ at the balcony ledge.
 
 <details>
 <summary>ImageGen prompts for the source artwork</summary>
+
+#### Hand for the chess close-up
+
+```text
+Take the left girl's dusty taupe-mauve sleeve and fair hand from the reference painting. Repose them as one isolated transparent game sprite for the zoomed chessboard. Show a single continuous long tapered forearm coming diagonally from the upper left, wrist nearly straight, back of the right hand visible, thumb and index finger pointing down in a gentle precision pinch around a narrow empty gap for a chess pawn. Other three fingers curl loosely into the palm. The fleshy pads of thumb and index end at almost the same height near the lower right; leave a clear gap of roughly a fingertip width between them. Include a generous length of sleeve (at least three hand lengths), the proximal sleeve runs off the top-left border. Keep all fingertips fully in frame. Match the original warm window light, muted cream and dusty rose-brown folds, broad soft-edged oil brushstrokes and understated anatomy. Only the hand and sleeve, true transparent background, no chess piece, no board, no furniture, no text or cast shadow.
+```
 
 #### Paper reverse
 
