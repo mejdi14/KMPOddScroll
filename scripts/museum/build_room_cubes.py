@@ -7,13 +7,16 @@ import argparse
 from pathlib import Path
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageFilter
 
 
 STUDIES = Path(__file__).resolve().parent / "studies"
 DRAWABLES = Path(__file__).resolve().parents[2] / "shared/src/commonMain/composeResources/drawable"
 # Pinhole calibration of the 5120 × 2048 approved panorama, also used by ChessInterior.
 CHESS_PANORAMA = (0, 2345, 2530, 558)
+CHESS_EYE_HEIGHT = .176
+CHESS_LEFT_WALL_OFFSET = .49
+CHESS_LEFT_WALL_SLOPE = .27
 # The wide study extends the registered musicians' painting 1314 pixels to the left.
 # The animated layers still use the narrow study's origin and the same focal length.
 WIDE_FRONT_OFFSET = 1314
@@ -27,6 +30,17 @@ def smooth(start, end, value):
 
 def blend(a, b, weight):
     return a + (b - a) * weight[..., None]
+
+
+def room_study(name, size, *, join=None, origin=None):
+    with Image.open(STUDIES / name) as image:
+        if image.size != size:
+            raise ValueError(f"{name} must retain its registered {size} framing")
+        painting = image.convert("RGB")
+    if join is not None:
+        with Image.open(STUDIES / join) as paint:
+            painting.paste(paint, origin, paint.getchannel("A"))
+    return np.asarray(painting, dtype=np.float32)
 
 
 def sample(image, u, v):
@@ -105,16 +119,35 @@ def daylight_sky(x, y, z):
     return blend(clear, paint, cloud)
 
 
+class ChessParquet:
+    def __init__(self):
+        # A plan view painted from the exposed boards between the back runner and
+        # the green tablecloth. Its cut follows matching wood grain at both edges.
+        with Image.open(STUDIES / "chess-parquet.webp") as study:
+            wood = np.asarray(study.convert("RGB"), dtype=np.float32)
+        self.wood = np.pad(wood, ((0, 1), (0, 1), (0, 0)), mode="wrap")
+
+    def __call__(self, x, z):
+        h, w = self.wood.shape[:2]
+        # Match the width of the diagonal staves visible between the runner and the table.
+        wood = sample(self.wood, (x * 2450 + 230) % (w - 1), (-z * 2450 + 85) % (h - 1))
+        left_gap = (x + CHESS_LEFT_WALL_OFFSET - CHESS_LEFT_WALL_SLOPE * z) / np.hypot(
+            1, CHESS_LEFT_WALL_SLOPE
+        )
+        wall_gap = np.minimum.reduce((left_gap, .40 - x, 1 - np.abs(z)))
+        daylight = (1 - smooth(-.29, .38, x)) * (.25 + .75 * smooth(-.76, .27, z))
+        shade = 1 - smooth(0, .068, wall_gap)
+        return wood * (.79 + .18 * daylight - .075 * shade)[..., None]
+
+
 class ChessRoom:
     def __init__(self):
-        with Image.open(STUDIES / "chess-room-a-panorama.webp") as painting:
-            if painting.size != (5120, 2048):
-                raise ValueError("The chess panorama must keep its registered 5120 × 2048 framing")
-            self.art = np.asarray(painting.convert("RGB"), dtype=np.float32)
+        self.art = room_study("chess-room-a-panorama.webp", (5120, 2048),
+                              join="chess-room-join.webp", origin=(1339, 487))
         self.plaster = self.art[90:355, 4770:5060]
-        self.ceiling = self.plaster - self.plaster.mean(axis=(0, 1)) + (142, 119, 90)
+        self.ceiling = self.art[3:71, 2100:3440]
         self.cornice = self.art[89:117, 2210:2680]
-        self.parquet = self.art[1540:2000, 4110:4430]
+        self.parquet = ChessParquet()
 
     def __call__(self, ray):
         x, y, z = ray
@@ -122,47 +155,66 @@ class ChessRoom:
         u, v, depth = project(ray, CHESS_PANORAMA)
         height, width = self.art.shape[:2]
 
-        # Continue the rectangular room outside the painting. At z=1 its corners
-        # and cornice meet the back wall in the panorama. Reproject the empty wall
-        # bays at their painted heights so the wainscot continues around the viewer.
-        wall_x = np.where(x < 0, -.23, .40)
-        walls = np.maximum(x / wall_x, np.abs(z))
-        down = np.maximum(-y, 0) / .176
+        # Match the left wall's footprint to the painted baseboard from the
+        # panorama edge to the back corner. Continue that plane around the viewer.
+        left_wall = (-x + CHESS_LEFT_WALL_SLOPE * z) / CHESS_LEFT_WALL_OFFSET
+        right_wall = x / .40
+        side_depth = np.maximum(left_wall, right_wall)
+        walls = np.maximum(side_depth, np.abs(z))
+        down = np.maximum(-y, 0) / CHESS_EYE_HEIGHT
         distance = 1 / np.maximum(walls, np.maximum(down, .001))
         px, py, pz = x * distance, y * distance, z * distance
-        side = x / wall_x > np.abs(z)
+        side = side_depth > np.abs(z)
         along = np.where(side, pz, px)
-        left = side & (x < 0)
+        left = side & (left_wall > right_wall)
         # The strip on the left comes from the plaster pier between the windows.
         wall_u = np.where(left, 1040 + mirror(along * 2250, 173),
                           4800 + mirror(along * 3200, 314))
-        wall_v = cy - py * (wall_u - cx) / np.where(left, -.23, .40)
+        right_wall_v = cy - py * (wall_u - cx) / .40
+        # Match both the dado and the skirting lines measured on the window pier.
+        # The rail at the panorama's left edge is 0.046 units below the eye.
+        left_base = 1342 - .48 * (wall_u - 1040)
+        left_rail = 755 - .094 * (wall_u - 1040)
+        left_wall_v = left_rail + (-.046 - py) * (left_base - left_rail) / (CHESS_EYE_HEIGHT - .046)
+        wall_v = np.where(left, left_wall_v, right_wall_v)
         wall = sample(self.art, wall_u, wall_v)
         # Above the photographed strip, continue the plaster up to the cornice
         # rather than extruding its last scanline up the taller side walls.
         plaster = grain(self.plaster, along * 1600, py * 1720)
         wall = blend(wall, plaster, 1 - smooth(0, 110, wall_v))
-        # Continue each straight painted cornice from the back-wall corners at
-        # (2010, 93) and (3472, 93), including where it leaves the top of the image.
+        # The painted cornices meet the front wall at (2010, 93) and (3472, 93).
+        # Continue their slopes along the side walls, then level them off behind
+        # the viewer. At the rear, the trim turns at the same corners as the dado.
         rise = (cy - 93) / focal
-        lintel = np.maximum.reduce((
-            rise * np.abs(z),
-            -.29 * x + (rise + .29 * (2010 - cx) / focal) * z,
-            .265 * x + (rise - .265 * (3472 - cx) / focal) * z,
-        ))
+        wall_z = z / np.maximum(walls, .001)
+        cornice_z = np.where(wall_z >= .4, wall_z, .2 + np.maximum(wall_z, 0) ** 2 / .8)
+        left_height = .29 * CHESS_LEFT_WALL_OFFSET
+        right_height = .265 * .40
+        left_height += (rise - left_height) * cornice_z
+        right_height += (rise - right_height) * cornice_z
+        left_x = -CHESS_LEFT_WALL_OFFSET + CHESS_LEFT_WALL_SLOPE * wall_z
+        across = np.clip((x / np.maximum(walls, .001) - left_x) / (.40 - left_x), 0, 1)
+        lintel = walls * (left_height + (right_height - left_height) * across)
         trim_v = (lintel - y) * distance * focal
         trim = sample(self.cornice, mirror(along * 2345, self.cornice.shape[1] - 1), trim_v)
         wall = blend(wall, trim, 1 - smooth(19, 27, trim_v))
         ceiling_depth = rise / np.maximum(y, .001)
-        top = grain(self.ceiling, (x * 1700 + z * 310) * ceiling_depth, z * 1620 * ceiling_depth)
-        floor = grain(self.parquet, px * 8100 - pz * 6200, -pz * 5000)
+        top = grain(self.ceiling, (x * 1750 + z * 360) * ceiling_depth,
+                    (z * 560 - x * 105) * ceiling_depth)
         shell = np.where((y >= lintel)[..., None], top, wall)
-        shell = np.where((down >= walls)[..., None], floor, shell)
+        ground = down >= walls
+        shell[ground] = self.parquet(px[ground], pz[ground])
 
-        # Every ray inside the approved view samples the panorama directly.
-        # Carry edge paint a short way onto the shell beyond the field of view.
+        # Carry edge paint a short way onto the shell beyond the photographed field of view.
         outside = np.maximum.reduce((-u, u - (width - 1), -v, v - (height - 1)))
         extension = np.where(depth > 0, smooth(0, 72, outside), 1)
+        # Let the floorboards overlap on the clear side of the rug, book and
+        # curtain hem. The last scanline of the panorama cannot supply a floor plane.
+        clear_floor = np.interp(u, [0, 345, 900, 1080, 1430, 1595, 2100, 3530, 4050, 4800, 5119],
+                                [1800, 1690, 1470, 1890, 1900, 1960, 1960, 1905, 1900, 1640, 1760])
+        floor_edge = np.minimum.reduce((u, width - 1 - u, height - 1 - v))
+        overlap = (1 - smooth(-20, 200, floor_edge)) * smooth(clear_floor, clear_floor + 70, v)
+        extension = np.where(ground & (depth > 0), np.maximum(extension, overlap), extension)
         # Continue the top moulding along its painted slope through the feather.
         # Simply reflecting the image there would fold the cornice back on itself.
         side_slope = np.where(u < cx, .29, -.265)
@@ -174,58 +226,158 @@ class CourtyardFloor:
     FRONT_CONTACT = 3154
     LEFT_CONTACT = 944
     RIGHT_CONTACT = 929
+    PORTRAIT_X = 2062
+    PORTRAIT_Y = 2266
+    PAVING_VANISH = (685, 450)
+    PAVING_REFERENCE_Y = 1000
 
-    def __init__(self, front, left, right, left_x, right_x, rear_z):
+    def __init__(self, front, left, right, left_x, right_x, rear_z, fountain):
         self.front, self.left, self.right = front, left, right
         self.left_x, self.right_x, self.rear_z = left_x, right_x, rear_z
-        # Straighten the photographed paving before repeating it on the floor.
-        # The paving joints in the left study converge near (510, 690).
-        across, away = np.meshgrid(np.arange(960, dtype=np.float32),
-                                  np.linspace(0, 1, 224, dtype=np.float32))
-        stone_v = 690 + 1 / ((1 - away) / (1085 - 690) + away / (967 - 690))
-        stone_u = 510 + (across - 420) * (stone_v - 690) / (1085 - 690)
-        paving = sample(left, stone_u, stone_v)
-        # Overlap the drawn stone at each edge to avoid a mirrored joint.
-        width, depth, overlap = 880, 184, 40
-        horizontal = paving[:, :width].copy()
-        horizontal[:, :overlap] = blend(
-            paving[:, width:width + overlap], horizontal[:, :overlap],
-            smooth(0, overlap, np.arange(overlap)),
-        )
-        self.stone = horizontal[:depth].copy()
-        self.stone[:overlap] = blend(
-            horizontal[depth:depth + overlap], self.stone[:overlap],
-            smooth(0, overlap, np.arange(overlap))[:, None],
-        )
+        self.fountain = fountain
+        with Image.open(DRAWABLES / "musicians_portrait.webp") as portrait:
+            original = np.asarray(portrait.convert("RGB"), dtype=np.float32)
 
-    def __call__(self, x, z, left_u, right_u, back_u):
+        # The intact motif between the two pairs of slippers contains a
+        # lozenge panel and the full ruled band to its right. Straighten the
+        # hand-painted convergence before making it periodic on the ground.
+        vanish_x, vanish_y = self.PAVING_VANISH
+        self.paving_start = 316
+        self.paving_width = 311
+        self.paving_far = 1 / (1025 - vanish_y)
+        self.paving_length = self.paving_far - 1 / (1113 - vanish_y)
+        width, depth = 622, 244
+        edge_x, edge_z = 14, 12
+        u, t = np.meshgrid(np.arange(width + edge_x) / width,
+                           np.arange(depth + edge_z) / depth)
+        rect_x = self.paving_start + u * self.paving_width
+        source_y = vanish_y + 1 / (self.paving_far - t * self.paving_length)
+        source_x = vanish_x + (rect_x - vanish_x) * (
+            (source_y - vanish_y) / (self.PAVING_REFERENCE_Y - vanish_y)
+        )
+        paving = sample(original, source_x, source_y)
+        horizontal = paving[:, :width].copy()
+        horizontal[:, :edge_x] = blend(
+            paving[:, width:], horizontal[:, :edge_x], smooth(0, edge_x, np.arange(edge_x)),
+        )
+        cycle = horizontal[:depth].copy()
+        cycle[:edge_z] = blend(
+            horizontal[depth:], cycle[:edge_z], smooth(0, edge_z, np.arange(edge_z))[:, None],
+        )
+        # Prefilter the fine engraved lines for the small footprint of a distant tile.
+        self.paving = []
+        level = Image.fromarray(np.uint8(np.rint(cycle)))
+        while min(level.size) >= 4:
+            pixels = np.asarray(level, dtype=np.float32)
+            self.paving.append(np.pad(pixels, ((0, 1), (0, 1), (0, 0)), mode="wrap"))
+            level = level.resize((level.width // 2, level.height // 2), Image.Resampling.BOX)
+
+        # Extract the painted daylight along the single right window's
+        # diagonal. The local baseline removes the old paving and its grout.
+        luma = Image.fromarray(np.uint8(right)).convert("L")
+        soft = np.asarray(luma.filter(ImageFilter.GaussianBlur(3.2)), dtype=np.float32)
+        ambient = np.asarray(luma.filter(ImageFilter.GaussianBlur(22)), dtype=np.float32)
+        y, x = np.indices(soft.shape, dtype=np.float32)
+        spill_axis = 1001 - .075 * (x - 500)
+        spill = (smooth(410, 530, x) * (1 - smooth(1300, 1380, x))
+                 * (1 - smooth(17, 34, np.abs(y - spill_axis)))
+                 * smooth(929, 938, y))
+        self.window_light = (np.clip(soft - ambient - 4, 0, 68) * spill)[..., None]
+
+    def __call__(self, x, z, left_u, right_u, back_u, pixel_step):
         """Paint the ground at a ray's intersection with the floor plane."""
         _, focal, cx, cy = COURTYARD
-        width = self.front.shape[1]
-        stone_height, stone_width = self.stone.shape[:2]
-        ground = sample(self.stone, ((x - self.left_x) * 560) % stone_width,
-                        ((1 - z) * 310) % stone_height)
+        vanish_x, vanish_y = self.PAVING_VANISH
+        # Multiply the inverse perspective by world depth before dividing.
+        # This extends the exact same painted grid through and behind the eye.
+        denominator = self.FRONT_CONTACT - cy + (cy - self.PORTRAIT_Y - vanish_y) * z
+        rect_x = vanish_x + (self.PAVING_REFERENCE_Y - vanish_y) * (
+            focal * x + (cx - self.PORTRAIT_X - vanish_x) * z
+        ) / denominator
+        rect_z = z / denominator
+        u = (rect_x - self.paving_start) / self.paving_width
+        t = (self.paving_far - rect_z) / self.paving_length
+        # Ground area covered by a single cube texel, and its area in the painted swatch.
+        eye_height = (self.FRONT_CONTACT - cy) / focal
+        ray_depth = np.maximum(eye_height, np.maximum(np.abs(x), np.abs(z)))
+        ground_area = pixel_step ** 2 * ray_depth ** 3 / eye_height
+        height, width = self.paving[0].shape[:2]
+        texels_x = (width - 1) * focal * (self.PAVING_REFERENCE_Y - vanish_y) / self.paving_width
+        texels_z = (height - 1) * (self.FRONT_CONTACT - cy) / self.paving_length
+        area = ground_area * texels_x * texels_z / denominator ** 3
+        lod = np.clip(.5 * np.log2(area), 0, len(self.paving) - 1)
+        ground = np.zeros((len(x), 3), dtype=np.float32)
+        for i, level in enumerate(self.paving):
+            weight = 1 - np.abs(lod - i)
+            use = weight > 0
+            h, w = level.shape[:2]
+            ground[use] += weight[use, None] * sample(level, (u[use] % 1) * (w - 1),
+                                                     (t[use] % 1) * (h - 1))
 
-        # Carry the side studies' paving just beyond their wall contacts so the
-        # left doorway rug and the right window light continue onto the ground.
+        # Vary individual panels and the broader pigment without disturbing the ruled lines.
+        panel_u, panel_t = u % 1, t % 1
+        panel_edge = np.minimum.reduce((panel_u, 1 - panel_u, panel_t, 1 - panel_t))
+        panel = sky_noise(np.floor(u) + 32, np.floor(t) + 41) - .5
+        ground += (panel * smooth(0, .13, panel_edge))[..., None] * (7, 6, 3)
+        glaze = sky_noise(1.7 * x + 5.2, 1.5 * z + 4.9) - .5
+        ground += glaze[..., None] * (12, 9, 6)
+        right_light = smooth(.16, 1.48, x) * smooth(.96, -.8, z)
+        ground += right_light[..., None] * (13, 15, 22)
+        threshold_shadow = smooth(-.12, -.64, x) * smooth(.38, 1, z)
+        ground -= threshold_shadow[..., None] * (14, 16, 12)
+
+        # The last few pixels of each side plate preserve the skirting contact,
+        # then fall away into the patterned paving in the open courtyard.
         left_offset = (x - self.left_x) * 250
         right_offset = (self.right_x - x) * 250
         back_offset = (z - self.rear_z) * 250
+        # Use the same registration as the plate at the wall and open out the
+        # compressed study a little as the spill moves across the ground.
+        light_v = self.RIGHT_CONTACT + right_offset / (1 + right_offset / 255)
+        light = sample(self.window_light, right_u, light_v)
+        ground += light * (1.55, 1.36, 1.14)
         ground = blend(ground, sample(self.left, back_u, self.LEFT_CONTACT + back_offset),
-                       1 - smooth(8, 90, back_offset))
+                       1 - smooth(2, 40, back_offset))
         ground = blend(ground, sample(self.left, left_u, self.LEFT_CONTACT + left_offset),
-                       1 - smooth(16, 108, left_offset))
+                       1 - smooth(3, 43, left_offset))
         ground = blend(ground, sample(self.right, right_u, self.RIGHT_CONTACT + right_offset),
-                       1 - smooth(16, 108, right_offset))
+                       1 - smooth(3, 55, right_offset))
 
-        # Viewed from the calibrated eye, the front floor reproduces the
-        # painting's thresholds, rugs and figures down to their last pixels.
+        # The study registers the near lip, so put the footprint behind that
+        # point and bias the penumbra away from the right window.
+        fountain_x, fountain_z, diameter = self.fountain
+        distance = np.hypot(fountain_x, fountain_z)
+        radial_x, radial_z = fountain_x / distance, fountain_z / distance
+        dx = x - fountain_x - .53 * diameter * radial_x
+        dz = z - fountain_z - .53 * diameter * radial_z
+        across = radial_z * dx - radial_x * dz
+        along = radial_x * dx + radial_z * dz
+        footprint = np.hypot(across / (.44 * diameter), along / (.68 * diameter))
+        penumbra = np.hypot((dx + .25 * diameter) / (.63 * diameter),
+                            (dz - .04 * diameter) / (.60 * diameter))
+        shadow = .66 * (1 - smooth(.68, 1.13, footprint)) + .34 * (1 - smooth(.59, 1.18, penumbra))
+        ground *= 1 - shadow[..., None] * (.16, .17, .18)
+
+        # Keep the front stair and rug right up to their hems, and retain the
+        # original floor and slippers within the bounds of the portrait.
         depth = np.maximum(z, .01)
         u = cx + focal * x / depth
         v = cy + (self.FRONT_CONTACT - cy) / depth
-        within_photo = smooth(0, 120, np.minimum(u, width - 1 - u))
-        foreground = within_photo * (1 - smooth(3440, 3720, v))
-        return blend(ground, sample(self.front, u, v), foreground)
+        stair = np.interp(u, [0, 1300, 1360, 2115, 2190, 5015],
+                          [3163, 3185, 3197, 3198, 3162, 3162])
+        threshold = 1 - smooth(stair, stair + 22, v)
+        hem = np.interp(u, [2062, 2170, 4220, 4360], [3270, 3272, 3263, 3261])
+        # Feather outside the rug's slanted ends and just below its fringe.
+        left_hem = 2062 + 1.10 * (3270 - v)
+        right_hem = 4360 - .88 * (3261 - v)
+        rug = (smooth(-18, 0, u - left_hem) * smooth(-18, 0, right_hem - u)
+               * (1 - smooth(hem, hem + 16, v)))
+        portrait_edge = np.minimum.reduce((u - self.PORTRAIT_X,
+                                           self.PORTRAIT_X + 767 - u,
+                                           self.PORTRAIT_Y + 1119 - v))
+        native_floor = smooth(0, 24, portrait_edge)
+        preserve = np.maximum(np.maximum(threshold, rug), native_floor)
+        return blend(ground, sample(self.front, u, v), preserve)
 
 
 class CourtyardFurnishing:
@@ -261,14 +413,10 @@ class CourtyardFurnishing:
 
 
 class Courtyard:
-    def __init__(self):
-        def study(name, size):
-            with Image.open(STUDIES / name) as image:
-                if image.size != size:
-                    raise ValueError(f"{name} must retain its registered {size} framing")
-                return np.asarray(image.convert("RGB"), dtype=np.float32)
-
-        self.front = study("musicians-front-wide.webp", (5016, 3763))
+    def __init__(self, face_size=1024):
+        self.pixel_step = 2 / face_size
+        self.front = room_study("musicians-front-wide.webp", (5016, 3763),
+                                join="musicians-front-join.webp", origin=(1483, 1227))
         # Clear the painted-in listeners with the registered empty arcade.
         # The performance draws the new audience even before their first wave.
         with Image.open(STUDIES / "musicians-high-balcony-lattice.webp") as arcade:
@@ -279,18 +427,21 @@ class Courtyard:
             edge = np.minimum(np.minimum(x, right - left - 1 - x),
                               np.minimum(y, bottom - top - 1 - y))
             band[:] = blend(band, plaster, smooth(0, 24, edge))
-        self.left = study("musicians-side-left.webp", (1448, 1086))
-        self.right = study("musicians-side-right.webp", (1448, 1086))
+        self.left = room_study("musicians-side-left.webp", (1448, 1086))
+        self.right = room_study("musicians-side-right.webp", (1448, 1086))
         _, focal, cx, _ = COURTYARD
         # Turn on the axes of the two outer columns. Seven front arcade bays
         # span the width; five bays at the same scale run down each side.
         self.left_x = (135 - cx) / focal
         self.right_x = (4875 - cx) / focal
         self.rear_z = -1.4
-        self.floor = CourtyardFloor(self.front, self.left, self.right,
-                                    self.left_x, self.right_x, self.rear_z)
+        fountain_x, fountain_z, fountain_width = -.66, .49, .48
+        self.floor = CourtyardFloor(
+            self.front, self.left, self.right, self.left_x, self.right_x, self.rear_z,
+            (fountain_x, fountain_z, fountain_width),
+        )
         self.fountain = CourtyardFurnishing(
-            "musicians-fountain.webp", x=-.66, z=.49, width=.48, foot_row=.93,
+            "musicians-fountain.webp", x=fountain_x, z=fountain_z, width=fountain_width, foot_row=.93,
         )
 
     def side_columns(self, z):
@@ -348,7 +499,7 @@ class Courtyard:
 
         left_u, right_u = self.side_columns(pz[floor])
         color[floor] = self.floor(px[floor], pz[floor], left_u, right_u,
-                                  self.back_column(px[floor]))
+                                  self.back_column(px[floor]), self.pixel_step)
         color[sky] = daylight_sky(x[sky], y[sky], z[sky])
         self.fountain.draw(ray, color)
         return color
@@ -382,7 +533,7 @@ def main():
     if args.scene in ("chess", "both"):
         build(ChessRoom(), args.output / "museum_chess_room_cube.webp", args.size)
     if args.scene in ("courtyard", "both"):
-        build(Courtyard(), args.output / "musicians_courtyard_cube.webp", args.size, gutter=16)
+        build(Courtyard(args.size), args.output / "musicians_courtyard_cube.webp", args.size, gutter=16)
 
 
 if __name__ == "__main__":

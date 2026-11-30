@@ -5,10 +5,17 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.center
 import androidx.compose.ui.geometry.lerp as lerpPoint
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.ImageShader
 import androidx.compose.ui.graphics.Matrix
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.VertexMode
+import androidx.compose.ui.graphics.Vertices
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.unit.IntSize
 import com.example.kmp_odd_scroll.showcase.internal.lerp
@@ -43,12 +50,53 @@ internal fun DrawScope.paintAt(image: ImageBitmap, bounds: Rect, alpha: Float = 
     }
 }
 
+/** A registered texture with an opaque center and a continuously feathered perimeter. */
+internal class PaintingBackdrop(
+    outer: Rect,
+    margin: Rect,
+    center: Rect,
+    textureOrigin: Offset = Offset.Zero,
+) {
+    private val paint = Paint().apply { filterQuality = FilterQuality.Medium }
+    private var texture: ImageBitmap? = null
+    private val points = listOf(outer, margin, center).flatMap {
+        listOf(it.topLeft, it.topRight, it.bottomRight, it.bottomLeft)
+    }
+    private val mesh = Vertices(
+        VertexMode.Triangles, points, points.map { it + textureOrigin },
+        List(points.size) { Color.White },
+        buildList {
+            for (ring in 0..1) {
+                for (corner in 0..3) {
+                    val a = ring * 4 + corner
+                    val b = ring * 4 + (corner + 1) % 4
+                    addAll(listOf(a, b, b + 4, a, b + 4, a + 4))
+                }
+            }
+            addAll(listOf(8, 9, 10, 8, 10, 11))
+        },
+    )
+
+    fun draw(scope: DrawScope, image: ImageBitmap, edgeAlpha: Float) {
+        if (image !== texture) {
+            texture = image
+            paint.shader = ImageShader(image)
+        }
+        val color = ((edgeAlpha * 255f).toInt() shl 24) or 0xFFFFFF
+        for (i in 0..7) mesh.colors[i] = color
+        scope.drawIntoCanvas { it.drawVertices(mesh, BlendMode.Modulate, paint) }
+    }
+}
+
 internal class ChessInterior(private val views: ChessRoomViews) {
     private val camera = PaintedRoomCamera(views.room)
     private val forward = PaintedPlane.study(photoEye.x, photoEye.y, FRONT_FOCAL)
     private val rightWall = PaintedPlane.study(0f, 0f, WALL_FOCAL, wallYaw)
     private val screenToPaint = Matrix()
     private val screenToWall = Matrix()
+    // Let the repaired join show through, with room to feather into the native plate.
+    private val backdrop = PaintingBackdrop(photoBounds, photoBounds.deflate(32f), photoBounds.deflate(96f))
+    private var plateEdgeAlpha = 1f
     fun toPaint(point: Offset) = screenToPaint.map(point)
     val replyHand = ChessReplyHand(views.arm) { toPaint(Offset.Zero) }
     fun hitsMusic(point: Offset): Boolean {
@@ -65,6 +113,7 @@ internal class ChessInterior(private val views: ChessRoomViews) {
     val focal get() = camera.focal
 
     fun place(size: Size, photo: Rect, walk: Float, gaze: Offset, board: Float, inspect: Float, study: Rect) {
+        plateEdgeAlpha = 1f - smoothstep(0f, .55f, walk)
         val entryScale = photo.width / PHOTO_W
         val entryCenter = photo.topLeft + photoEye * entryScale
         val roomFocal = maxOf(.48f * size.width, minOf(1.13f * size.height, 1.52f * size.width))
@@ -112,7 +161,12 @@ internal class ChessInterior(private val views: ChessRoomViews) {
             paintAt(views.musicians, musicFrame, inspect)
         }
         if (forward.visible(photoBounds, size)) withTransform({ transform(forward.matrix) }) {
-            drawChessPlate(picture, position)
+            if (plateEdgeAlpha == 1f) {
+                drawChessPlate(picture, position)
+            } else {
+                backdrop.draw(this, picture.plate, plateEdgeAlpha)
+                drawChessWinFaces(picture, position)
+            }
             picture.clarity.drawBoard(this, focus)
             drawPieces(picture.clarity.piecePaint(focus))
         }

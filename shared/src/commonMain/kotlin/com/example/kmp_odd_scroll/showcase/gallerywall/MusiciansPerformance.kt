@@ -5,16 +5,8 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.center
 import androidx.compose.ui.geometry.lerp as lerpPoint
-import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.ImageShader
-import androidx.compose.ui.graphics.Paint
-import androidx.compose.ui.graphics.VertexMode
-import androidx.compose.ui.graphics.Vertices
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.drawscope.withTransform
 import com.example.kmp_odd_scroll.showcase.internal.lerp
 import com.example.kmp_odd_scroll.showcase.internal.smoothstep
@@ -155,41 +147,9 @@ private val portraitInCourtyard = Offset(748f, 2266f) * PORTRAIT_SCALE
 internal val courtyardEye = Offset(1132f, 2784f) * PORTRAIT_SCALE
 internal const val COURTYARD_FOCAL = 1410f * PORTRAIT_SCALE
 
-/** The opaque center replaces the painted-in duet with the clean plate under the moving figures. */
-private class PortraitBackdrop(room: ImageBitmap) {
-    private val paint = Paint().apply {
-        filterQuality = FilterQuality.Medium
-        shader = ImageShader(room)
-    }
-    private val outer = Rect(Offset.Zero, musiciansCanvas)
-    private val inner = Rect(65f, 235f, 666f, 975f)
-    private val points = listOf(
-        outer.topLeft, outer.topRight, outer.bottomRight, outer.bottomLeft,
-        inner.topLeft, inner.topRight, inner.bottomRight, inner.bottomLeft,
-    )
-    private val mesh = Vertices(
-        VertexMode.Triangles, points,
-        points.map { it + Offset(727f, 39f) }, // Portrait origin in musicians_room.
-        List(points.size) { Color.White },
-        listOf(
-            0, 1, 5, 0, 5, 4, // Top.
-            1, 2, 6, 1, 6, 5, // Right.
-            2, 3, 7, 2, 7, 6, // Bottom.
-            3, 0, 4, 3, 4, 7, // Left.
-            4, 5, 6, 4, 6, 7, // Center.
-        ),
-    )
-
-    fun draw(scope: DrawScope, walk: Float) {
-        val edgeAlpha = ((1f - smoothstep(0f, .55f, walk)) * 255f).toInt()
-        for (i in 0..3) mesh.colors[i] = (edgeAlpha shl 24) or 0xFFFFFF
-        scope.drawIntoCanvas { it.drawVertices(mesh, BlendMode.Modulate, paint) }
-    }
-}
-
 internal class MusiciansPerformance(
     courtyard: ImageBitmap, private val audience: BalconyAudience,
-    room: ImageBitmap, figures: ImageBitmap, pick: ImageBitmap, fret: ImageBitmap,
+    private val room: ImageBitmap, figures: ImageBitmap, pick: ImageBitmap, fret: ImageBitmap,
     private val tambourine: TambourinePlayer, score: String,
 ) {
     private val pose = Duet(score)
@@ -200,7 +160,11 @@ internal class MusiciansPerformance(
     )
     private val nearShoulder = Joint(479f, 701f)
     private val farShoulder = Joint(430f, 693f)
-    private val backdrop = PortraitBackdrop(room)
+    private val backdrop = Rect(Offset.Zero, musiciansCanvas).let { canvas ->
+        // PaintingEntry fades the full scan into the courtyard. Keep the clean plate
+        // opaque under the moving figures and leave the repaired join visible.
+        PaintingBackdrop(canvas, canvas.deflate(16f), Rect(65f, 235f, 666f, 975f), Offset(727f, 39f))
+    }
     private val fountain = CourtyardFountain()
     private val petals = CourtyardPetals()
     private val camera = PaintedRoomCamera(courtyard, gutter = 16)
@@ -234,7 +198,7 @@ internal class MusiciansPerformance(
             scale(PORTRAIT_SCALE, PORTRAIT_SCALE, Offset.Zero)
         }) {
             pose.update(seconds, smoothstep(0f, .55f, walk))
-            backdrop.draw(this, walk)
+            backdrop.draw(this, room, edgeAlpha = 0f)
             parts.forEach { it.draw(this, pose, walk) }
             val rise = minOf(smoothstep(.84f, 2.11f, courtyardSeconds.toFloat()), smoothstep(0f, .94f, walk))
             tambourine.draw(this, rise, pose.beat, nearShoulder.displacement(pose, walk), farShoulder.displacement(pose, walk))

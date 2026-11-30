@@ -55,6 +55,14 @@ shoulders and the rail. The petals follow the fingertips through release.
 <details>
 <summary>ImageGen prompts for the source artwork</summary>
 
+#### Where the paintings meet their rooms
+
+The built-in ImageGen tool supplied three paint studies. Each WebP carries its full prompt in the XMP description.
+
+- The chess-room repair follows the rug weave past the book and ivory pieces, the legs of the side table, and the red chair. A transparent center keeps the players and board registered to the reproduction. [Painted edges](../museum/studies/chess-room-join.webp)
+- The parquet study uses a plan view of the boards between the back runner and the green tablecloth as its reference. The cubemap projects its interlocking staves onto the floor and shades them from the left windows. [Parquet study](../museum/studies/chess-parquet.webp)
+- The musicians’ repair continues the dark cabinet, carpeted stair, and carved marble plinth. The narrow blue vine up to the soffit comes from the original glazed tiles. The paving below the rug comes from the complete ochre motif between the slippers. [Painted edges and tile border](../museum/studies/musicians-front-join.webp)
+
 #### Furnishings beneath the musicians’ balcony
 
 Both studies used the original duet for the handling of paint and the courtyard for its scale and daylight. The cubemap places the fountain out on the open paving to the musicians’ left. The daybed is an unused study. [Fountain study](../museum/studies/musicians-fountain.webp) · [Daybed study](../museum/studies/musicians-daybed.webp)

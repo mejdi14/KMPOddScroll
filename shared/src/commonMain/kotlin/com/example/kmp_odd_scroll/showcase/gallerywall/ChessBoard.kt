@@ -237,6 +237,10 @@ private val winFacesOrigin = IntOffset(375, 205)
 
 internal fun DrawScope.drawChessPlate(picture: ScenePicture, position: ChessPosition) {
     drawImage(picture.plate, filterQuality = FilterQuality.Medium)
+    drawChessWinFaces(picture, position)
+}
+
+internal fun DrawScope.drawChessWinFaces(picture: ScenePicture, position: ChessPosition) {
     if (position.whiteWon) {
         drawImage(picture.winFaces, dstOffset = winFacesOrigin, filterQuality = FilterQuality.Medium)
     }
