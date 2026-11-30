@@ -22,14 +22,14 @@ private const val RAIL_Y = 940f
 private enum class BalconyGroup(
     centerX: Int, private val width: Int, private val height: Int, private val top: Int, val heads: List<Offset>,
 ) {
-    Family(484, 338, 422, 600, listOf(Offset(210f, 106f), Offset(325f, 265f))),
-    Rose(1755, 283, 391, 618, listOf(Offset(300f, 105f))),
-    Friends(3770, 373, 497, 522, listOf(Offset(190f, 187f), Offset(330f, 199f))),
-    Gentleman(1035, 241, 351, 664, listOf(Offset(250f, 106f))),
-    Blue(3100, 300, 397, 606, listOf(Offset(309f, 106f))),
-    Trio(2470, 436, 524, 508, listOf(Offset(130f, 196f), Offset(237f, 201f), Offset(361f, 257f))),
-    Fan(1242, 233, 336, 664, listOf(Offset(223f, 105f))),
-    Couple(4505, 375, 466, 567, listOf(Offset(161f, 188f), Offset(294f, 149f)));
+    Family(484, 338, 422, 600, listOf(Offset(186f, 147f), Offset(350f, 247f))),
+    Rose(1755, 283, 391, 618, listOf(Offset(170f, 118f))),
+    Friends(3770, 373, 497, 522, listOf(Offset(159f, 158f), Offset(297f, 169f))),
+    Gentleman(1035, 241, 351, 664, listOf(Offset(206f, 92f))),
+    Blue(3100, 300, 397, 606, listOf(Offset(202f, 143f))),
+    Trio(2470, 436, 524, 508, listOf(Offset(123f, 165f), Offset(210f, 220f), Offset(302f, 122f))),
+    Fan(1242, 233, 336, 664, listOf(Offset(211f, 111f))),
+    Couple(4505, 375, 466, 567, listOf(Offset(177f, 160f), Offset(329f, 201f)));
 
     private val left = centerX - width / 2f - 1314f
     val visibleRows = ((RAIL_Y - top) * CELL / height).toInt()
@@ -52,10 +52,13 @@ private enum class BalconyGroup(
 
 /** One turn of the forearm carries both its painted fingers and their handful of petals. */
 internal enum class BalconyToss(
-    val elbow: Offset, private val fingers: Offset, val releaseTime: Double, private val releaseAngle: Float,
+    private val elbow: Offset, private val wrist: Offset, private val fingers: Offset,
+    val releaseTime: Double, private val releaseAngle: Float,
 ) {
-    Rose(BalconyGroup.Rose.point(220f, 269f), BalconyGroup.Rose.point(401f, 270f), .85, -12f),
-    Blue(BalconyGroup.Blue.point(220f, 299f), BalconyGroup.Blue.point(350f, 344f), 5.35, 13f);
+    Rose(BalconyGroup.Rose.point(275f, 305f), BalconyGroup.Rose.point(351f, 247f),
+        BalconyGroup.Rose.point(434f, 280f), .85, -12f),
+    Blue(BalconyGroup.Blue.point(302f, 301f), BalconyGroup.Blue.point(349f, 302f),
+        BalconyGroup.Blue.point(432f, 300f), 5.35, 13f);
 
     val releasePoint = handAt(releaseAngle)
 
@@ -70,12 +73,18 @@ internal enum class BalconyToss(
 
     fun handDisplacement(degrees: Float) = handAt(degrees) - fingers
 
-    /** Anchor the elbow and fade the wrist movement into the adjacent sleeve and plaster. */
+    /** Follow the bend at the wrist and fade movement into the sleeve around the elbow. */
     fun armWeight(point: Offset): Float {
+        fun distanceToSegment(start: Offset, end: Offset): Float {
+            val segment = end - start
+            val fromStart = point - start
+            val t = ((fromStart.x * segment.x + fromStart.y * segment.y) / segment.getDistanceSquared()).coerceIn(0f, 1f)
+            return (fromStart - segment * t).getDistance()
+        }
         val arm = fingers - elbow
         val local = point - elbow
         val along = ((local.x * arm.x + local.y * arm.y) / arm.getDistanceSquared()).coerceIn(0f, 1f)
-        val distance = (local - arm * along).getDistance()
+        val distance = minOf(distanceToSegment(elbow, wrist), distanceToSegment(wrist, fingers))
         return along * (1f - smoothstep(3.5f, 10f, distance))
     }
 
