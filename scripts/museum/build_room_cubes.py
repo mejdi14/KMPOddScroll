@@ -231,7 +231,7 @@ class CourtyardFloor:
 class CourtyardFurnishing:
     def __init__(self, study, x, z, width, foot_row):
         with Image.open(STUDIES / study) as image:
-            # Interpolate premultiplied paint so fine water and muslin keep clean edges.
+            # Interpolate premultiplied paint so the thin streams keep clean edges.
             paint = np.asarray(image.convert("RGBa"), dtype=np.float32)
         alpha = paint[..., 3]
         rows = np.arange(paint.shape[0])[:, None]
@@ -289,9 +289,8 @@ class Courtyard:
         self.rear_z = -1.4
         self.floor = CourtyardFloor(self.front, self.left, self.right,
                                     self.left_x, self.right_x, self.rear_z)
-        self.furnishings = (
-            CourtyardFurnishing("musicians-fountain.webp", x=-.46, z=.65, width=.34, foot_row=.93),
-            CourtyardFurnishing("musicians-daybed.webp", x=.63, z=.82, width=.64, foot_row=.91),
+        self.fountain = CourtyardFurnishing(
+            "musicians-fountain.webp", x=-1.28, z=.55, width=.34, foot_row=.93,
         )
 
     def side_columns(self, z):
@@ -351,8 +350,7 @@ class Courtyard:
         color[floor] = self.floor(px[floor], pz[floor], left_u, right_u,
                                   self.back_column(px[floor]))
         color[sky] = daylight_sky(x[sky], y[sky], z[sky])
-        for furnishing in self.furnishings:
-            furnishing.draw(ray, color)
+        self.fountain.draw(ray, color)
         return color
 
 
