@@ -35,8 +35,12 @@ python3 scripts/museum/build_room_cubes.py --scene chess
 ```
 
 Run `python3 scripts/museum/build_room_cubes.py` to rebuild both room cubemaps.
-In the musicians’ courtyard, the projecting upper gallery meets the tiled wall
-at the balcony ledge.
+The musicians’ courtyard uses `musicians-front-wide.webp` for the seven bays
+between its front corner columns. The original portrait and balcony listeners
+sit 1314 pixels farther right in this study, at their original scale. Each side
+arcade turns at the outer column and follows the rail, slab and plinth heights
+on that side of the façade. The front rug and the side thresholds meet on one
+horizontal paving plane.
 
 [Preview the studio](studio-preview.jpg)
 

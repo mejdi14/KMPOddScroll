@@ -14,8 +14,9 @@ STUDIES = Path(__file__).resolve().parent / "studies"
 DRAWABLES = Path(__file__).resolve().parents[2] / "shared/src/commonMain/composeResources/drawable"
 # Pinhole calibration of the 5120 × 2048 approved panorama, also used by ChessInterior.
 CHESS_PANORAMA = (0, 2345, 2530, 558)
-# Native pixels of the approved front. MusiciansPerformance uses one third of these units.
-COURTYARD = (0, 1410, 1132, 2784)
+# The wide study extends the registered musicians' painting 1314 pixels to the left.
+# The animated layers still use the narrow study's origin and the same focal length.
+COURTYARD = (0, 1410, 1132 + 1314, 2784)
 
 
 def smooth(start, end, value):
@@ -125,6 +126,64 @@ class ChessRoom:
         return blend(sample(self.art, edge_u, np.maximum(v, 0)), shell, extension)
 
 
+class CourtyardFloor:
+    FRONT_CONTACT = 3154
+    LEFT_CONTACT = 944
+    RIGHT_CONTACT = 929
+
+    def __init__(self, front, left, right, left_x, right_x, rear_z):
+        self.front, self.left, self.right = front, left, right
+        self.left_x, self.right_x, self.rear_z = left_x, right_x, rear_z
+        # Straighten the photographed paving before repeating it on the floor.
+        # The paving joints in the left study converge near (510, 690).
+        across, away = np.meshgrid(np.arange(960, dtype=np.float32),
+                                  np.linspace(0, 1, 224, dtype=np.float32))
+        stone_v = 690 + 1 / ((1 - away) / (1085 - 690) + away / (967 - 690))
+        stone_u = 510 + (across - 420) * (stone_v - 690) / (1085 - 690)
+        paving = sample(left, stone_u, stone_v)
+        # Overlap the drawn stone at each edge to avoid a mirrored joint.
+        width, depth, overlap = 880, 184, 40
+        horizontal = paving[:, :width].copy()
+        horizontal[:, :overlap] = blend(
+            paving[:, width:width + overlap], horizontal[:, :overlap],
+            smooth(0, overlap, np.arange(overlap)),
+        )
+        self.stone = horizontal[:depth].copy()
+        self.stone[:overlap] = blend(
+            horizontal[depth:depth + overlap], self.stone[:overlap],
+            smooth(0, overlap, np.arange(overlap))[:, None],
+        )
+
+    def __call__(self, x, z, left_u, right_u, back_u):
+        """Paint the ground at a ray's intersection with the floor plane."""
+        _, focal, cx, cy = COURTYARD
+        width = self.front.shape[1]
+        stone_height, stone_width = self.stone.shape[:2]
+        ground = sample(self.stone, ((x - self.left_x) * 560) % stone_width,
+                        ((1 - z) * 310) % stone_height)
+
+        # Carry the side studies' paving just beyond their wall contacts so the
+        # left doorway rug and the right window light continue onto the ground.
+        left_offset = (x - self.left_x) * 250
+        right_offset = (self.right_x - x) * 250
+        back_offset = (z - self.rear_z) * 250
+        ground = blend(ground, sample(self.left, back_u, self.LEFT_CONTACT + back_offset),
+                       1 - smooth(8, 90, back_offset))
+        ground = blend(ground, sample(self.left, left_u, self.LEFT_CONTACT + left_offset),
+                       1 - smooth(16, 108, left_offset))
+        ground = blend(ground, sample(self.right, right_u, self.RIGHT_CONTACT + right_offset),
+                       1 - smooth(16, 108, right_offset))
+
+        # Viewed from the calibrated eye, the front floor reproduces the
+        # painting's thresholds, rugs and figures down to their last pixels.
+        depth = np.maximum(z, .01)
+        u = cx + focal * x / depth
+        v = cy + (self.FRONT_CONTACT - cy) / depth
+        within_photo = smooth(0, 120, np.minimum(u, width - 1 - u))
+        foreground = within_photo * (1 - smooth(3440, 3720, v))
+        return blend(ground, sample(self.front, u, v), foreground)
+
+
 class Courtyard:
     def __init__(self):
         def study(name, size):
@@ -133,58 +192,78 @@ class Courtyard:
                     raise ValueError(f"{name} must retain its registered {size} framing")
                 return np.asarray(image.convert("RGB"), dtype=np.float32)
 
-        self.front = study("musicians-balcony-listeners.webp", (2388, 3763))
+        self.front = study("musicians-front-wide.webp", (5016, 3763))
         self.left = study("musicians-side-left.webp", (1448, 1086))
         self.right = study("musicians-side-right.webp", (1448, 1086))
-        self.paving = self.left[969:1085, 120:1220]
+        _, focal, cx, _ = COURTYARD
+        # Turn on the axes of the two outer columns. Seven front arcade bays
+        # span the width; five bays at the same scale run down each side.
+        self.left_x = (135 - cx) / focal
+        self.right_x = (4875 - cx) / focal
+        self.rear_z = -1.4
+        self.floor = CourtyardFloor(self.front, self.left, self.right,
+                                    self.left_x, self.right_x, self.rear_z)
+
+    def side_columns(self, z):
+        along = (1 - z) / (1 - self.rear_z)
+        return 1270 + (57 - 1270) * along, 200 + (1467 - 200) * along
+
+    def back_column(self, x):
+        # Carry seven complete, unoccupied arcade bays between the rear posts.
+        along = (x - self.left_x) / (self.right_x - self.left_x)
+        return 808 + mirror(7 * 247 * along, 247)
 
     def __call__(self, ray):
         x, y, z = ray
         _, focal, cx, cy = COURTYARD
-        # The front is at z=1. Its registered outer edges set the side wall
-        # positions. The side paintings already include a sliver of the front
-        # around each corner; use only the part that belongs to the side plane.
-        left_x = -cx / focal
-        right_x = (self.front.shape[1] - 1 - cx) / focal
-        rear_z = -2.25
-        side_depth = np.maximum(x / left_x, x / right_x)
-        end_depth = np.maximum(z, z / rear_z)
-        distance = 1 / np.maximum(np.maximum(side_depth, end_depth), .0001)
+        side_depth = np.maximum(x / self.left_x, x / self.right_x)
+        end_depth = np.maximum(z, z / self.rear_z)
+        floor_depth = -y * focal / (CourtyardFloor.FRONT_CONTACT - cy)
+        distance = 1 / np.maximum(np.maximum(side_depth, end_depth), np.maximum(floor_depth, .0001))
         px, py, pz = x * distance, y * distance, z * distance
+        wall_v = cy - py * focal
+        floor = floor_depth >= np.maximum(side_depth, end_depth)
+        sky = (wall_v < 0) & ~floor
+        wall = ~(floor | sky)
         side = side_depth > end_depth
-        front = ~side & (z > 0)
-        front_v = cy - py * focal
-        # Register the cornice, handrail, slab and pavement at shared heights.
-        # This removes the perspective returns present in the two concept views.
-        levels = [0, 940, 1225, 3335, 3762]
-        left_v = np.interp(front_v, levels, [0, 322, 422, 945, 1085])
-        right_v = np.interp(front_v, levels, [0, 318, 420, 930, 1085])
-        along = (1 - pz) * 365
-        left_u = 1268 - along
-        right_u = 185 + along
-        # Complete the unseen rear with a quiet bay from the green wall.
-        back_u = 1215 - (px - left_x) / (right_x - left_x) * 466
-        wall = np.where((side & (x > 0))[..., None],
-                        sample(self.right, right_u, right_v),
-                        sample(self.left, np.where(side, left_u, back_u), left_v))
-        wall = np.where(front[..., None], sample(self.front, cx + focal * px, front_v), wall)
+        front = wall & ~side & (z > 0)
+        left = wall & side & (x < 0)
+        right = wall & side & (x > 0)
+        back = wall & ~side & (z < 0)
 
-        # Sample the continuation of the floor on a single horizontal plane
-        # around the eye, keeping the painted rugs and thresholds at the walls.
-        floor_distance = (3335 - cy) / (focal * np.maximum(-y, .0001))
-        paving = grain(self.paving, (x * floor_distance + 1) * 670,
-                       (z * floor_distance + 1) * 290)
-        floor_blend = np.where(front, smooth(3570, 3762, front_v),
-                               smooth(3380, 3700, front_v))
-        wall = blend(wall, paving, floor_blend)
+        color = np.empty((*px.shape, 3), dtype=np.float32)
+        color[front] = sample(self.front, cx + focal * px[front], wall_v[front])
 
-        # Daylight above the open arcade. Use direction cosines for continuity
-        # across cube edges and at the zenith.
-        elevation = y / np.sqrt(x * x + y * y + z * z)
-        sky = blend(np.array([217, 225, 222]), np.array([153, 189, 207]),
-                    smooth(.72, 1., elevation))
-        return np.where((front_v < 0)[..., None], sky, wall)
+        # The slab projects deeper over the green wall. Register each side's
+        # cornice, rail, slab, plinth and floor to its own end of the facade.
+        left_levels = [0, 152, 940, 1131, 1355, 2955, CourtyardFloor.FRONT_CONTACT]
+        left_rows = [0, 58, 322, 402, 458, 870, CourtyardFloor.LEFT_CONTACT]
+        right_levels = [0, 152, 940, 1131, 1225, 2959, CourtyardFloor.FRONT_CONTACT]
+        right_rows = [0, 57, 317, 399, 437, 838, CourtyardFloor.RIGHT_CONTACT]
+        left_u, _ = self.side_columns(pz[left])
+        left_v = np.interp(wall_v[left], left_levels, left_rows)
+        # The little lattice window extends past the rear column's axis in the
+        # study. Set its green panel inside the corner, clear of the stonework.
+        panel = smooth(458, 575, left_v) * (1 - smooth(740, 870, left_v))
+        left_u -= 52 * (1 - smooth(195, 395, left_u)) * panel
+        color[left] = sample(self.left, left_u, left_v)
+        _, right_u = self.side_columns(pz[right])
+        right_v = np.interp(wall_v[right], right_levels, right_rows)
+        # The right study ends just short of its fifth column. Complete its
+        # spring and capital with the same detail from two bays earlier.
+        color[right] = blend(sample(self.right, right_u, right_v),
+                             sample(self.right, right_u - 503, right_v),
+                             smooth(1415, 1445, right_u))
+        color[back] = sample(self.left, self.back_column(px[back]),
+                             np.interp(wall_v[back], left_levels, left_rows))
 
+        left_u, right_u = self.side_columns(pz[floor])
+        color[floor] = self.floor(px[floor], pz[floor], left_u, right_u,
+                                  self.back_column(px[floor]))
+        elevation = y[sky] / np.sqrt(x[sky] ** 2 + y[sky] ** 2 + z[sky] ** 2)
+        color[sky] = blend(np.array([217, 225, 222]), np.array([153, 189, 207]),
+                           smooth(.72, 1., elevation))
+        return color
 
 def faces(size):
     ramp = (2 * (np.arange(size, dtype=np.float32) + .5) / size) - 1

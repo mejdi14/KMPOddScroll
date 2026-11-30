@@ -38,8 +38,8 @@ import com.example.kmp_odd_scroll.showcase.internal.smoothstep
 import kotlin.math.abs
 
 // Bearings of the doorway and the pierced window on the courtyard’s long walls.
-private const val COURTYARD_DOOR_YAW = -2.42f
-private const val COURTYARD_WINDOW_YAW = 2.68f
+private const val COURTYARD_DOOR_YAW = -1.80f
+private const val COURTYARD_WINDOW_YAW = 2.06f
 
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
