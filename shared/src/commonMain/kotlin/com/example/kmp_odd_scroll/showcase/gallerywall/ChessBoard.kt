@@ -4,6 +4,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
@@ -17,6 +18,7 @@ import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.util.lerp
+import com.example.kmp_odd_scroll.showcase.internal.smoothstep
 
 // Atlas crops and foot contacts emitted by scripts/vermeer/chess_layers.py.
 private enum class PaintedMan(
@@ -120,6 +122,8 @@ internal class PlacedChessman(val square: Int, val piece: ChessPiece) {
 
     fun scaleAt(square: Int): Float = perspectiveScale(boardSquares[square].center) / paintedScale
 
+    fun gripAt(base: Offset, scale: Float) = base + Offset(0f, sprite.origin.y * .79f * scale)
+
     fun covers(point: Offset, alpha: ChessSilhouettes): Boolean =
         sprite.covers((point - foot) / scale - sprite.origin, alpha)
 
@@ -152,6 +156,7 @@ internal class PaintedSlide(
     val moving: PlacedChessman,
     val destination: PlacedChessman,
     val start: Offset,
+    val hand: ChessReplyHand?,
 ) {
     val progress = Animatable(0f)
     val after = result.paintOrder()
@@ -191,18 +196,42 @@ internal fun DrawScope.drawChessPieces(
     }
 }
 
+private val liftedShadow = Brush.radialGradient(
+    listOf(Color(0x79402B1E), Color.Transparent), center = Offset.Zero, radius = 20f,
+)
+
 private fun DrawScope.drawPaintedSlide(atlas: ChessPiecePaint, slide: PaintedSlide) {
-    val progress = slide.progress.value.coerceIn(0f, 1f)
-    if (progress == 1f) {
+    val t = slide.progress.value
+    val hand = slide.hand
+    val travel = if (hand == null) t else smoothstep(.40f, .71f, t)
+    val ground = slide.start + (slide.destination.foot - slide.start) * travel
+    val scale = lerp(slide.moving.scale, slide.destinationScale, travel)
+    val lift = if (hand == null) 0f else smoothstep(.36f, .49f, t) * (1f - smoothstep(.63f, .75f, t))
+    val foot = ground - Offset(0f, 24f * scale * lift)
+    if (lift > 0f) withTransform({
+        translate(ground.x + 3f * lift, ground.y)
+        scale(scale, scale * .38f, Offset.Zero)
+    }) { drawCircle(liftedShadow, 20f, Offset.Zero, alpha = lift) }
+
+    if (travel == 1f && lift == 0f) {
         for (man in slide.after) man.draw(this, atlas, man.foot)
-        return
+    } else {
+        drawMovingChessman(atlas, slide, ground, foot, scale)
     }
-    val foot = slide.start + (slide.destination.foot - slide.start) * progress
-    val scale = lerp(slide.moving.scale, slide.destinationScale, progress)
+    if (hand != null) {
+        val reach = smoothstep(0f, .34f, t) * (1f - smoothstep(.80f, 1f, t))
+        val grip = smoothstep(.30f, .36f, t) * (1f - smoothstep(.75f, .80f, t))
+        hand.draw(this, slide.moving.gripAt(foot, scale), reach, grip)
+    }
+}
+
+private fun DrawScope.drawMovingChessman(
+    atlas: ChessPiecePaint, slide: PaintedSlide, ground: Offset, foot: Offset, scale: Float,
+) {
     var drewMoving = false
     for (man in slide.before) {
         if (man.square == slide.moving.square) continue
-        if (!drewMoving && man.foot.y > foot.y) {
+        if (!drewMoving && man.foot.y > ground.y) {
             slide.moving.draw(this, atlas, foot, scale)
             drewMoving = true
         }

@@ -131,7 +131,7 @@ internal fun InsideChessRoom(
     }
 
     Box(Modifier.fillMaxSize().clipToBounds().onSizeChanged { viewport = it }) {
-        ChessPuzzle(picture, position, onMove, playing, room::toPaint, { atBoard = false }) { drawPieces ->
+        ChessPuzzle(picture, views.replyHand, position, onMove, playing, room::toPaint, { atBoard = false }) { drawPieces ->
             Canvas(Modifier.fillMaxSize()
                 .semantics {
                     if (head != null) {

@@ -20,7 +20,9 @@ import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.pow
 
-internal class ChessRoomViews(val room: ImageBitmap, val musicians: ImageBitmap)
+internal class ChessRoomViews(val room: ImageBitmap, val musicians: ImageBitmap, arm: ImageBitmap) {
+    val replyHand = ChessReplyHand(arm)
+}
 
 // Panorama eye (2530, 558) minus the native Lavery crop origin (1600, 724).
 // This pinhole is shared with scripts/museum/build_room_cubes.py.

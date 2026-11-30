@@ -1,5 +1,6 @@
 package com.example.kmp_odd_scroll.showcase.gallerywall
 
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -57,6 +58,7 @@ private fun squareName(square: Int) = "${'a' + square % 8}${8 - square / 8}"
 @Composable
 internal fun ChessPuzzle(
     picture: ScenePicture,
+    replyHand: ChessReplyHand,
     position: ChessPosition,
     onMove: (ChessPosition, ChessPosition) -> Boolean,
     playing: Boolean,
@@ -83,7 +85,8 @@ internal fun ChessPuzzle(
         val next = position.move(from, to) ?: return false
         val moving = men.first { it.square == from }
         if (!move(position, next)) return false
-        slide = PaintedSlide(next, men, moving, PlacedChessman(to, checkNotNull(next[to])), releasedAt ?: moving.foot)
+        slide = PaintedSlide(next, men, moving, PlacedChessman(to, checkNotNull(next[to])),
+            releasedAt ?: moving.foot, replyHand.takeIf { moving.piece.side == ChessSide.BLACK })
         return true
     }
 
@@ -106,7 +109,8 @@ internal fun ChessPuzzle(
         }
         slide?.let { motion ->
             if (motion.result === position) {
-                motion.progress.animateTo(1f, tween(480))
+                val timing = if (motion.hand == null) tween<Float>(480) else tween(1550, easing = LinearEasing)
+                motion.progress.animateTo(1f, timing)
             }
             if (slide === motion) slide = null
         }
