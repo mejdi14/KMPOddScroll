@@ -57,7 +57,7 @@ shoulders and the rail. The petals follow the fingertips through release.
 
 #### Furnishings beneath the musicians’ balcony
 
-Both studies used the original duet for the handling of paint and the courtyard for its scale and daylight. The cubemap places the fountain on the paving beside the left arcade. The daybed is an unused study. [Fountain study](../museum/studies/musicians-fountain.webp) · [Daybed study](../museum/studies/musicians-daybed.webp)
+Both studies used the original duet for the handling of paint and the courtyard for its scale and daylight. The cubemap places the fountain out on the open paving to the musicians’ left. The daybed is an unused study. [Fountain study](../museum/studies/musicians-fountain.webp) · [Daybed study](../museum/studies/musicians-daybed.webp)
 
 > Paint a low Ottoman courtyard fountain in warm Marmara marble. Give its octagonal pool a single shallow step, cobalt and turquoise inlay, a fluted bowl on a slender pedestal, and a little clear jet spilling in fine threads. Show the ripples where the streams land. View the basin from slightly above its rim in three-quarter view.
 

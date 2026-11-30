@@ -290,7 +290,7 @@ class Courtyard:
         self.floor = CourtyardFloor(self.front, self.left, self.right,
                                     self.left_x, self.right_x, self.rear_z)
         self.fountain = CourtyardFurnishing(
-            "musicians-fountain.webp", x=-1.28, z=.55, width=.34, foot_row=.93,
+            "musicians-fountain.webp", x=-.66, z=.49, width=.48, foot_row=.93,
         )
 
     def side_columns(self, z):
