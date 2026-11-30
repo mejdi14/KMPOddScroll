@@ -8,9 +8,7 @@ import androidx.compose.ui.geometry.lerp as lerpPoint
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Matrix
-import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.unit.IntSize
 import com.example.kmp_odd_scroll.showcase.internal.lerp
@@ -47,20 +45,10 @@ internal fun DrawScope.paintAt(image: ImageBitmap, bounds: Rect, alpha: Float = 
     }
 }
 
-internal inline fun DrawScope.withOpacity(alpha: Float, paint: Paint, draw: DrawScope.() -> Unit) {
-    if (alpha >= 1f) draw() else if (alpha > 0f) drawIntoCanvas { canvas ->
-        paint.alpha = alpha
-        canvas.saveLayer(Rect(Offset.Zero, size), paint)
-        draw()
-        canvas.restore()
-    }
-}
-
 internal class ChessInterior(private val views: ChessRoomViews) {
     private val camera = PaintedRoomCamera(views.room)
     private val forward = PaintedPlane.study(photoEye.x, photoEye.y, FRONT_FOCAL)
     private val rightWall = PaintedPlane.study(0f, 0f, WALL_FOCAL, wallYaw)
-    private val fade = Paint()
     private val screenToPaint = Matrix()
     private val screenToWall = Matrix()
     fun toPaint(point: Offset) = screenToPaint.map(point)
@@ -117,25 +105,17 @@ internal class ChessInterior(private val views: ChessRoomViews) {
     }
 
     fun draw(
-        scope: DrawScope, picture: ScenePicture, position: ChessPosition, focus: Float, inspect: Float,
+        scope: DrawScope, picture: ScenePicture, focus: Float, inspect: Float,
         drawPieces: DrawScope.(ChessPiecePaint) -> Unit,
     ) = with(scope) {
         camera.draw(this)
         if (inspect > 0f && rightWall.visible(musicFrame, size)) withTransform({ transform(rightWall.matrix) }) {
             paintAt(views.musicians, musicFrame, inspect)
         }
-        if (forward.visible(photoBounds, size)) {
-            val puzzle = if (position.isInitialArrangement) smoothstep(0f, .35f, focus) else 1f
-            withTransform({ transform(forward.matrix) }) {
-                drawImage(picture.plate, filterQuality = FilterQuality.Medium)
-                if (puzzle < 1f) drawOriginalChessmen(picture, 1f - puzzle)
-            }
-            if (puzzle > 0f && forward.visible(boardArea, size)) withOpacity(puzzle, fade) {
-                withTransform({ transform(forward.matrix) }) {
-                    picture.clarity.drawBoard(this, focus)
-                    drawPieces(picture.clarity.piecePaint(focus))
-                }
-            }
+        if (forward.visible(photoBounds, size)) withTransform({ transform(forward.matrix) }) {
+            drawImage(picture.plate, filterQuality = FilterQuality.Medium)
+            picture.clarity.drawBoard(this, focus)
+            drawPieces(picture.clarity.piecePaint(focus))
         }
     }
 }

@@ -97,11 +97,7 @@ internal fun InsideChessRoom(
         if (tap != null) {
             val point = room.toPaint(tap)
             if (!point.isSpecified || !point.x.isFinite() || !point.y.isFinite()) return
-            if (paintedSquare(point) == null) {
-                val onPiece = if (position.isInitialArrangement) originalChessmanAt(point, silhouettes)
-                    else men.any { it.covers(point, silhouettes) }
-                if (!onPiece) return
-            }
+            if (paintedSquare(point) == null && men.none { it.covers(point, silhouettes) }) return
         }
         gaze.hold()
         atBoard = true
@@ -185,7 +181,7 @@ internal fun InsideChessRoom(
                     val board = smoothstep(0f, 1f, boardFocus.value)
                     val inspect = smoothstep(0f, 1f, portraitFocus.value)
                     room.place(size, photo, walk, gaze.direction, board, inspect, musicEntry.photo)
-                    room.draw(this, picture, position, board, inspect, drawPieces)
+                    room.draw(this, picture, board, inspect, drawPieces)
                     boardVisible = room.seesBoard(size)
                     portraitVisible = room.seesMusic(size)
                 }

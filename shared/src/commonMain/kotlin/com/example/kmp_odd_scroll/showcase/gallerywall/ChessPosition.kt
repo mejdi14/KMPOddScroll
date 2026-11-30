@@ -205,7 +205,7 @@ internal class ChessPosition private constructor(
 
         fun initial(): ChessPosition = puzzle
 
-        // Hermann von Gottschall's problem 4874 (1881) is set up when play begins.
+        // Starting position of Hermann von Gottschall's problem 4874 (1881).
         private val puzzle by lazy {
             val squares = List(64) { square ->
                 when (square) {

@@ -24,22 +24,17 @@ import com.example.kmp_odd_scroll.showcase.internal.smoothstep
 private enum class PaintedMan(
     atlasX: Int, width: Int, height: Int, left: Int, top: Int, footX: Float, footY: Float,
 ) {
-    IvoryRook(0, 32, 50, 997, 835, 1012.5f, 881f),
     IvoryKing(34, 43, 76, 846, 879, 869f, 949f),
-    IvoryBishop(79, 36, 65, 945, 888, 964f, 947f),
     IvoryQueen(117, 43, 74, 887, 941, 906.5f, 1008.5f),
     BlackKing(162, 47, 98, 995, 949, 1017.5f, 1041f),
-    BlackBishop(211, 43, 82, 1047, 960, 1069f, 1036f),
     BlackPawnE(256, 37, 57, 944, 1023, 962.5f, 1075.5f),
     BlackPawnG(295, 38, 56, 1055, 1021, 1074f, 1071.5f),
-    BlackKnight(335, 51, 67, 1100, 1013, 1127f, 1072f),
     IvoryKnight(388, 37, 81, 1063, 1096, 1079f, 1172f),
     IvoryPawn(427, 33, 60, 1174, 1109, 1192f, 1163.67f);
 
     val crop = IntOffset(atlasX, 0)
     val size = IntSize(width, height)
     val foot = Offset(footX, footY)
-    val source = IntOffset(left, top)
     val origin = Offset(left.toFloat(), top.toFloat()) - foot
 
     fun covers(local: Offset, alpha: ChessSilhouettes): Boolean =
@@ -54,15 +49,6 @@ private val puzzleSprites = mapOf(
     41 to PaintedMan.BlackPawnG, 49 to PaintedMan.BlackPawnE,
     52 to PaintedMan.IvoryKing, 57 to PaintedMan.BlackKing,
 )
-
-private val originalBoard = listOf(
-    PaintedMan.IvoryRook, PaintedMan.IvoryBishop, PaintedMan.IvoryKing, PaintedMan.IvoryQueen,
-    PaintedMan.BlackBishop, PaintedMan.BlackKing, PaintedMan.BlackPawnG, PaintedMan.BlackKnight,
-    PaintedMan.BlackPawnE,
-)
-
-internal fun originalChessmanAt(point: Offset, alpha: ChessSilhouettes): Boolean =
-    originalBoard.any { man -> man.covers(point - man.foot - man.origin, alpha) }
 
 // The hand-painted rows are uneven. These crossings match the measurements used
 // to restore the empty squares in chess_layers.py, in original photograph pixels.
@@ -253,22 +239,7 @@ internal fun DrawScope.drawChessFrame(picture: ScenePicture, position: ChessPosi
         translate(chessPhotoInFrame.left, chessPhotoInFrame.top)
         scale(chessPhotoInFrame.width / PHOTO_W, chessPhotoInFrame.height / PHOTO_H, Offset.Zero)
     }) {
-        drawChessPhoto(picture, position)
-    }
-}
-
-internal fun DrawScope.drawChessPhoto(picture: ScenePicture, position: ChessPosition) {
-    drawImage(picture.plate, filterQuality = FilterQuality.Medium)
-    if (position.isInitialArrangement) {
-        drawOriginalChessmen(picture, 1f)
-    } else {
+        drawImage(picture.plate, filterQuality = FilterQuality.Medium)
         drawChessPieces(ChessPiecePaint(picture.pieces), position.paintOrder())
-    }
-}
-
-internal fun DrawScope.drawOriginalChessmen(picture: ScenePicture, alpha: Float) {
-    for (man in originalBoard) {
-        drawImage(picture.pieces, srcOffset = man.crop, srcSize = man.size,
-            dstOffset = man.source, dstSize = man.size, alpha = alpha, filterQuality = FilterQuality.Medium)
     }
 }

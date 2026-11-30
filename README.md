@@ -216,8 +216,9 @@ the model pose. An unfinished painting of two girls playing chess rests on the
 artist’s desk, with a silver ewer on a side table nearby. John Lavery’s
 *The Chess Players* (1929) hangs between the windows. Tap its frame to step into
 the painting facing the players. Drag to turn toward the windows or the right wall,
-or tilt up to the ceiling. The view stays where you release it. Tap the board or
-choose **Play chess** to play White in a mate-in-three puzzle set up for the demo. Tap or drag a painted piece.
+or tilt up to the ceiling. The view stays where you release it. In the demo, the
+framed painting already shows the mate-in-three puzzle. Tap the board or choose
+**Play chess** to zoom in and play White. Tap or drag a painted piece.
 The player on the right reaches in, lifts her piece and sets it down for Black’s reply. Tap **Hint** to see the next winning
 move. Your position follows you back to the chess room and into the frame in
 the studio.

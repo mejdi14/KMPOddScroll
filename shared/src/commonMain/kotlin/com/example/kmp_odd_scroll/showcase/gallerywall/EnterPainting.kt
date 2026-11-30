@@ -11,7 +11,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.ImageShader
-import androidx.compose.ui.graphics.Matrix
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.TileMode
@@ -21,7 +20,6 @@ import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
-import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
@@ -98,7 +96,7 @@ class GalleryWallScene internal constructor(
         pitchDown = r.float().radians()
         pitchUp = r.float().radians()
         route = FloatArray(3 * r.int()) { r.float() }
-        layers = List(r.int()) {
+        val decoded = MutableList(r.int()) {
             val kind = r.int()
             val texture = r.int()
             val n = r.int()
@@ -110,19 +108,33 @@ class GalleryWallScene internal constructor(
             if (ni % 2 == 1) r.short()
             SceneLayer(kind, texture, positions, uv, weight, indices)
         }
-        chessFrameLayer = if (chessPlate != null && chessPieces != null) layers.firstOrNull { it.texture == VERMEER_WALL_TEXTURE } else null
-        chessPicture = chessFrameLayer?.let { layer ->
-            val atlas = textures.getOrNull(layer.texture)
-            val first = layer.weight.size - CHESS_FRAME_VERTICES
-            if (atlas == null || chessPlate == null || chessPieces == null || first < 0) null else {
-                // Wall atlas UVs point to the centers of the first and last pixels.
-                val x = layer.uv[2 * first].toInt()
-                val y = layer.uv[2 * first + 1].toInt()
-                val width = layer.uv[layer.uv.size - 2].toInt() - x + 1
-                val height = layer.uv.last().toInt() - y + 1
-                ScenePicture(atlas, IntOffset(x, y), IntSize(width, height), chessPlate, chessPieces)
+        val wallIndex = decoded.indexOfFirst { it.texture == VERMEER_WALL_TEXTURE }
+        val wall = decoded.getOrNull(wallIndex)
+        val atlas = textures.getOrNull(VERMEER_WALL_TEXTURE)
+        if (chessPlate != null && chessPieces != null && atlas != null && wall != null &&
+            wall.weight.size >= CHESS_FRAME_VERTICES) {
+            // Give the framed canvas its own texture while keeping its original triangles
+            // and draw order. Even a partially visible frame shows the current position.
+            val first = wall.weight.size - CHESS_FRAME_VERTICES
+            val split = wall.indices.indexOfFirst { it.toInt() >= first }
+            val face = wall.section(first, wall.weight.size, split, wall.indices.size)
+            decoded[wallIndex] = wall.section(0, first, 0, split)
+            decoded.add(wallIndex + 1, face)
+            chessFrameLayer = face
+            // Atlas UVs address pixel centers. Keep the half pixel in the local face UVs.
+            val origin = IntOffset(face.uv[0].toInt(), face.uv[1].toInt())
+            val size = IntSize(face.uv[face.uv.size - 2].toInt() - origin.x + 1,
+                face.uv.last().toInt() - origin.y + 1)
+            for (i in face.uv.indices step 2) {
+                face.uv[i] -= origin.x.toFloat()
+                face.uv[i + 1] -= origin.y.toFloat()
             }
+            chessPicture = ScenePicture(atlas, origin, size, chessPlate, chessPieces)
+        } else {
+            chessFrameLayer = null
+            chessPicture = null
         }
+        layers = decoded
     }
 }
 
@@ -144,7 +156,12 @@ internal class SceneLayer(
     val uv: FloatArray,
     val weight: FloatArray,
     val indices: ShortArray,
-)
+) {
+    fun section(first: Int, end: Int, firstIndex: Int, endIndex: Int) = SceneLayer(
+        kind, texture, positions.copyOfRange(3 * first, 3 * end), uv.copyOfRange(2 * first, 2 * end),
+        weight.copyOfRange(first, end), ShortArray(endIndex - firstIndex) { (indices[firstIndex + it] - first).toShort() },
+    )
+}
 
 private const val SKY = 0
 private const val SOLID = 1
@@ -202,10 +219,8 @@ internal class EnterPainting {
     private var ux = 0f
     private var uy = 1f
     private var uz = 0f
-    private var revisedChessPosition: ChessPosition? = null
-    private var revisedChessImage: ImageBitmap? = null
-    private val chessFrameQuad = FloatArray(8)
-    private val chessFrameTransform = Matrix()
+    private var framedPosition: ChessPosition? = null
+    private var chessPaint: Paint? = null
 
     /** Frame corners from the last draw in image order, clockwise from the top left. */
     var chessFrame: List<Offset>? = null
@@ -227,12 +242,25 @@ internal class EnterPainting {
         val z = FloatArray(layer.weight.size)
     }
 
-    fun prepare(scene: GalleryWallScene) {
-        if (scene === forScene) return
+    fun prepare(scene: GalleryWallScene, position: ChessPosition) {
+        if (scene !== forScene) prepareMeshes(scene)
+        val paint = chessPaint ?: return
+        if (position === framedPosition) return
+        val picture = checkNotNull(scene.chessPicture)
+        val frame = ImageBitmap(picture.size.width, picture.size.height)
+        CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, Canvas(frame),
+            Size(frame.width.toFloat(), frame.height.toFloat())) {
+            drawChessFrame(picture, position)
+        }
+        paint.shader = ImageShader(frame)
+        framedPosition = position
+    }
+
+    private fun prepareMeshes(scene: GalleryWallScene) {
         chessFrame = null
         chessFrameVisible = false
-        revisedChessPosition = null
-        revisedChessImage = null
+        framedPosition = null
+        chessPaint = null
         forScene = scene
         meshes = scene.layers.mapNotNull { layer ->
             val texture = scene.textures.getOrNull(layer.texture) ?: return@mapNotNull null
@@ -248,7 +276,8 @@ internal class EnterPainting {
             val tile = if (layer.kind == WATER) TileMode.Repeated else TileMode.Clamp
             val paint = Paint().apply {
                 filterQuality = FilterQuality.Medium
-                shader = ImageShader(texture, tile, tile)
+                if (layer === scene.chessFrameLayer) chessPaint = this
+                else shader = ImageShader(texture, tile, tile)
             }
             Mesh(layer, vertices, paint)
         }
@@ -287,7 +316,6 @@ internal class EnterPainting {
         yaw: Float,
         pitch: Float,
         time: Float,
-        chessPosition: ChessPosition?,
     ) {
         chessFrame = null
         val e = progress.clamped(0f, 1f)
@@ -312,14 +340,7 @@ internal class EnterPainting {
                 project(mesh, focal, cx, cy, water, walked, time)
                 if (layer.indices.isEmpty()) continue
                 drawIntoCanvas { it.drawVertices(mesh.vertices, BlendMode.Modulate, mesh.paint) }
-                if (layer === scene.chessFrameLayer && (canEnterFrame || chessPosition != null)) {
-                    val corners = chessFrameCorners(mesh)
-                    if (canEnterFrame) chessFrame = corners
-                    val picture = scene.chessPicture
-                    if (corners != null && picture != null && chessPosition != null) {
-                        drawRevisedChessFrame(picture, chessPosition, corners)
-                    }
-                }
+                if (layer === scene.chessFrameLayer && canEnterFrame) chessFrame = chessFrameCorners(mesh)
             }
             // The painting itself over the scene until it gives way.
             if (reveal < 1f) {
@@ -350,31 +371,6 @@ internal class EnterPainting {
         return x >= 0f && x < viewport.width && y >= 0f && y < viewport.height
     }
 
-    private fun DrawScope.drawRevisedChessFrame(
-        picture: ScenePicture,
-        position: ChessPosition,
-        corners: List<Offset>,
-    ) {
-        for (i in corners.indices) {
-            chessFrameQuad[2 * i] = corners[i].x
-            chessFrameQuad[2 * i + 1] = corners[i].y
-        }
-        val width = picture.size.width.toFloat()
-        val height = picture.size.height.toFloat()
-        if (!quadMatrix(chessFrameQuad, width, height, chessFrameTransform)) return
-        val frame = revisedChessImage?.takeIf { revisedChessPosition === position }
-            ?: ImageBitmap(picture.size.width, picture.size.height).also { bitmap ->
-                CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, Canvas(bitmap), Size(width, height)) {
-                    drawChessFrame(picture, position)
-                }
-                revisedChessPosition = position
-                revisedChessImage = bitmap
-            }
-        withTransform({ transform(chessFrameTransform) }) {
-            drawImage(frame, dstSize = picture.size, filterQuality = FilterQuality.Medium)
-        }
-    }
-
     fun hitChessFrame(position: Offset): List<Offset>? {
         val corners = chessFrame ?: return null
         for (i in corners.indices) {
@@ -386,11 +382,9 @@ internal class EnterPainting {
     }
 
     private fun chessFrameCorners(mesh: Mesh): List<Offset>? {
-        val first = mesh.z.size - CHESS_FRAME_VERTICES
-        if (first < 0) return null
         val last = mesh.z.lastIndex
-        val topLeft = screenCorner(mesh, first) ?: return null
-        val topRight = screenCorner(mesh, first + CHESS_FRAME_COLS - 1) ?: return null
+        val topLeft = screenCorner(mesh, 0) ?: return null
+        val topRight = screenCorner(mesh, CHESS_FRAME_COLS - 1) ?: return null
         val bottomRight = screenCorner(mesh, last) ?: return null
         val bottomLeft = screenCorner(mesh, last - CHESS_FRAME_COLS + 1) ?: return null
         if (cross(topLeft, topRight, bottomLeft) <= 0f) return null

@@ -451,11 +451,6 @@ fun GalleryWallScroll(
     val chessTravel = remember(chessEntry) { Animatable(0f) }
     val chessProjection = remember(viewport) { PaintingEntry.chess(viewport) }
     var chessPosition by remember(state) { mutableStateOf(ChessPosition.initial()) }
-    val revisedChessPosition by remember(state) {
-        derivedStateOf {
-            chessPosition.takeUnless { it.isInitialArrangement }
-        }
-    }
     val insideStudio by remember(state) {
         derivedStateOf {
             state.tick
@@ -589,7 +584,7 @@ fun GalleryWallScroll(
             val scene = item.scene
             state.scene = scene
             if (state.canStepInside || state.stepIn > 0f) {
-                if (scene != null) enter.prepare(scene) else inside.prepare(item.image, item.depth)
+                if (scene != null) enter.prepare(scene, chessPosition) else inside.prepare(item.image, item.depth)
             }
             val veil = veil(state.stepIn)
             val drawStudio: DrawScope.() -> Unit = {
@@ -606,7 +601,7 @@ fun GalleryWallScroll(
                         if (canvasOnScreen(card, hang.start(subject) - state.position, room, item, canvas) && scene != null) {
                             enter.draw(
                                 this, scene, item.image, canvas[0], canvas[1], canvas[2], canvas[3],
-                                state.stepIn, state.route, state.yaw, state.pitch, state.insideTime, revisedChessPosition,
+                                state.stepIn, state.route, state.yaw, state.pitch, state.insideTime,
                             )
                         } else if (canvasOnScreen(card, hang.start(subject) - state.position, room, item, canvas)) {
                             inside.draw(
