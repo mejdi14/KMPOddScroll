@@ -3,7 +3,6 @@ package com.example.kmp_odd_scroll.showcase.gallerywall
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -36,7 +35,7 @@ internal class MusiciansVisit(private val sound: MusiciansSound) {
     val gaze = RoomGaze(-.03f, 2.72f, -.40f, 1.16f)
     var seconds by mutableDoubleStateOf(0.0)
         private set
-    var entrySeconds by mutableFloatStateOf(0f)
+    var courtyardSeconds by mutableDoubleStateOf(0.0)
         private set
     var audienceSeconds by mutableDoubleStateOf(-1.0)
         private set
@@ -45,7 +44,7 @@ internal class MusiciansVisit(private val sound: MusiciansSound) {
     fun startDuet() {
         gaze.faceForward()
         seconds = 0.0
-        entrySeconds = 0f
+        courtyardSeconds = 0.0
         audienceSeconds = -1.0
         sound.play()
     }
@@ -57,7 +56,7 @@ internal class MusiciansVisit(private val sound: MusiciansSound) {
                 withFrameNanos { frame ->
                     val dt = (frame - previous) / 1e9
                     seconds = sound.positionSeconds() ?: (seconds + dt)
-                    entrySeconds = (entrySeconds + dt.toFloat()).coerceAtMost(3f)
+                    courtyardSeconds += dt
                     // The first glance upward wakes the women. In-flight petals
                     // continue their descent if the visitor turns back to the duet.
                     if (audienceSeconds >= 0.0) audienceSeconds += dt

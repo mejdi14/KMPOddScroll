@@ -201,6 +201,7 @@ internal class MusiciansPerformance(
     private val nearShoulder = Joint(479f, 701f)
     private val farShoulder = Joint(430f, 693f)
     private val backdrop = PortraitBackdrop(room)
+    private val fountain = CourtyardFountain()
     private val petals = CourtyardPetals()
     private val camera = PaintedRoomCamera(courtyard, gutter = 16)
     private val wall = PaintedPlane.study(courtyardEye.x, courtyardEye.y, COURTYARD_FOCAL)
@@ -208,7 +209,7 @@ internal class MusiciansPerformance(
     val focal get() = camera.focal
 
     fun draw(
-        scope: DrawScope, aperture: Rect, walk: Float, seconds: Double, entrySeconds: Float,
+        scope: DrawScope, aperture: Rect, walk: Float, seconds: Double, courtyardSeconds: Double,
         direction: Offset, audienceSeconds: Double,
     ) = with(scope) {
         // The first rays register the original canvas exactly. Once through it, the
@@ -221,6 +222,7 @@ internal class MusiciansPerformance(
             direction.x * walk, direction.y * walk,
         )
         camera.draw(this)
+        fountain.draw(this, camera, courtyardSeconds)
         wall.project(camera)
         // A small eye shift around the neck gives relief to the listeners against
         // the fixed rail as the visitor turns. Held petals follow the same hand.
@@ -234,7 +236,7 @@ internal class MusiciansPerformance(
             pose.update(seconds, smoothstep(0f, .55f, walk))
             backdrop.draw(this, walk)
             parts.forEach { it.draw(this, pose, walk) }
-            val rise = minOf(smoothstep(.84f, 2.11f, entrySeconds), smoothstep(0f, .94f, walk))
+            val rise = minOf(smoothstep(.84f, 2.11f, courtyardSeconds.toFloat()), smoothstep(0f, .94f, walk))
             tambourine.draw(this, rise, pose.beat, nearShoulder.displacement(pose, walk), farShoulder.displacement(pose, walk))
         }
         if (audienceSeconds >= 0.0) petals.draw(this, wall, audienceSeconds, smoothstep(.25f, .85f, walk),

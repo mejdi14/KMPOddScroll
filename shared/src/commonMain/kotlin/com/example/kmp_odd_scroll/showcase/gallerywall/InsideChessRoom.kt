@@ -132,7 +132,7 @@ internal fun InsideChessRoom(
                 .semantics {
                     if (head != null) {
                         contentDescription = if (inCourtyard) {
-                            "Inside Two Musician Girls. Look left or right along the courtyard, or up at the balcony."
+                            "Inside Two Musician Girls. Look left for two birds circling the flowing fountain, or up at the balcony."
                         } else buildString {
                             append("Inside The Chess Players. ")
                             if (position.whiteWon) append("Both girls look at you. The left girl scowls and the right girl smiles. ")
@@ -190,7 +190,7 @@ internal fun InsideChessRoom(
                     portraitVisible = room.seesMusic(size)
                 }
                 musicEntry.stepFromStudy(this, depth, views.musicians) { photo, walk ->
-                    visit.performance?.draw(this, photo, walk, visit.seconds, visit.entrySeconds,
+                    visit.performance?.draw(this, photo, walk, visit.seconds, visit.courtyardSeconds,
                         visit.gaze.direction, visit.audienceSeconds)
                 }
             }
