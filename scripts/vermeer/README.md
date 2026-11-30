@@ -55,6 +55,16 @@ shoulders and the rail. The petals follow the fingertips through release.
 <details>
 <summary>ImageGen prompts for the source artwork</summary>
 
+#### Furnishings beneath the musicians’ balcony
+
+Both studies used the original duet for the handling of paint and the courtyard for its scale and daylight. The cubemap places their floor contacts on either side of the musicians. [Fountain study](../museum/studies/musicians-fountain.webp) · [Daybed study](../museum/studies/musicians-daybed.webp)
+
+> Paint a low Ottoman courtyard fountain in warm Marmara marble. Give its octagonal pool a single shallow step, cobalt and turquoise inlay, a fluted bowl on a slender pedestal, and a little clear jet spilling in fine threads. Show the ripples where the streams land. View the basin from slightly above its rim in three-quarter view.
+
+> Paint an unoccupied sultan’s daybed from its front left. Set an ivory mattress, a madder coverlet, a bolster and lapis and amber cushions on a long walnut platform inlaid with mother-of-pearl. Four slender posts carry a shallow garnet canopy with a woven gold border. Tie the ivory muslin back so the tiled wall can show between the posts. Show the mattress from above and the canopy from below.
+
+> For both objects, use the painting’s warm light from the upper left, matte surfaces and broken ivory highlights. Isolate the complete furnishing on transparency, including a short, soft contact shadow.
+
 #### Listeners above the musicians
 
 The pose studies used the previous cast for their faces and costumes, and

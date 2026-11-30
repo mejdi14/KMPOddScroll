@@ -233,12 +233,14 @@ tambourine duet. The seated player lifts her tambourine from the rug on the
 opening phrase. She supports its lower rim with one hand and alternates
 skin strikes, rim taps and shakes. ImageGen supplied the raised playing pose,
 the fabric revealed by the lift, the courtyard illustration and the balcony figures viewed from below.
+Two more ImageGen studies furnish the space beneath the balcony. A low marble
+fountain stands to the musicians’ left and a canopied sultan’s daybed rests on the rug to their right.
 Drag down to look up at the listeners leaning over the stone rail toward the duet.
 Their handfuls of rose and ochre petals flutter down toward the musicians.
 Drag sideways to find the inlaid doorway on the left and the daylight through
 the tiled wall’s stone lattice window on the right. Choose **‹ Painting** to return to the study,
 then **Chess room** to return to the room.
-[Supplied reproduction via Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Osman_Hamdi_Bey_-_Two_Musician_Girls_-_Google_Art_Project.jpg) · [Duet close-up](media/two-musician-girls.mp4).
+[Supplied reproduction via Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Osman_Hamdi_Bey_-_Two_Musician_Girls_-_Google_Art_Project.jpg) · [Duet close-up](media/two-musician-girls.mp4) · [Courtyard view](media/two-musician-girls-courtyard.webp).
 
 On the door wall, a celestial globe
 stands on the linen chest and an elderly woman sits beside the peeking child.

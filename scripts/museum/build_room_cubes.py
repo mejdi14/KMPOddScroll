@@ -228,6 +228,38 @@ class CourtyardFloor:
         return blend(ground, sample(self.front, u, v), foreground)
 
 
+class CourtyardFurnishing:
+    def __init__(self, study, x, z, width, foot_row):
+        with Image.open(STUDIES / study) as image:
+            # Interpolate premultiplied paint so fine water and muslin keep clean edges.
+            paint = np.asarray(image.convert("RGBa"), dtype=np.float32)
+        alpha = paint[..., 3]
+        rows = np.arange(paint.shape[0])[:, None]
+        opaque_bottom = np.max(np.where(alpha >= 250, rows, -1), axis=0)
+        # Separate the pale ground matte below the silhouette from the object paint.
+        # Its coverage darkens the existing rug or stone with a warm contact shadow.
+        ground = (rows > opaque_bottom) & (rows >= .79 * (paint.shape[0] - 1))
+        matte = ground * (1 - smooth(240, 249, alpha))
+        shadow = matte * alpha / 255
+        self.paint = np.concatenate((paint * (1 - matte[..., None]), shadow[..., None]), axis=-1)
+        height, pixels = self.paint.shape[:2]
+        distance = np.hypot(x, z)
+        focal = pixels * distance / width
+        floor_y = (COURTYARD[3] - CourtyardFloor.FRONT_CONTACT) / COURTYARD[1]
+        # Register the painted feet to the floor along the camera ray to the item.
+        # Each study faces the eye at its own bearing, including across cube edges.
+        self.camera = (np.degrees(np.arctan2(x, z)), focal, (pixels - 1) / 2,
+                       foot_row * (height - 1) + focal * floor_y / distance)
+
+    def draw(self, ray, color):
+        u, v, depth = project(ray, self.camera)
+        height, width = self.paint.shape[:2]
+        hit = (depth > 0) & (u >= 0) & (u < width) & (v >= 0) & (v < height)
+        paint = sample(self.paint, u[hit], v[hit])
+        shade = 1 - paint[:, 3:4] / 255 - paint[:, 4:] * (.38, .45, .52)
+        color[hit] = paint[:, :3] + color[hit] * shade
+
+
 class Courtyard:
     def __init__(self):
         def study(name, size):
@@ -257,6 +289,10 @@ class Courtyard:
         self.rear_z = -1.4
         self.floor = CourtyardFloor(self.front, self.left, self.right,
                                     self.left_x, self.right_x, self.rear_z)
+        self.furnishings = (
+            CourtyardFurnishing("musicians-fountain.webp", x=-.46, z=.65, width=.34, foot_row=.93),
+            CourtyardFurnishing("musicians-daybed.webp", x=.63, z=.82, width=.64, foot_row=.91),
+        )
 
     def side_columns(self, z):
         along = (1 - z) / (1 - self.rear_z)
@@ -315,6 +351,8 @@ class Courtyard:
         color[floor] = self.floor(px[floor], pz[floor], left_u, right_u,
                                   self.back_column(px[floor]))
         color[sky] = daylight_sky(x[sky], y[sky], z[sky])
+        for furnishing in self.furnishings:
+            furnishing.draw(ray, color)
         return color
 
 
