@@ -104,7 +104,7 @@ internal class ChessInterior(private val views: ChessRoomViews) {
     }
 
     fun draw(
-        scope: DrawScope, picture: ScenePicture, focus: Float, inspect: Float,
+        scope: DrawScope, picture: ScenePicture, position: ChessPosition, focus: Float, inspect: Float,
         drawPieces: DrawScope.(ChessPiecePaint) -> Unit,
     ) = with(scope) {
         camera.draw(this)
@@ -112,7 +112,7 @@ internal class ChessInterior(private val views: ChessRoomViews) {
             paintAt(views.musicians, musicFrame, inspect)
         }
         if (forward.visible(photoBounds, size)) withTransform({ transform(forward.matrix) }) {
-            drawImage(picture.plate, filterQuality = FilterQuality.Medium)
+            drawChessPlate(picture, position)
             picture.clarity.drawBoard(this, focus)
             drawPieces(picture.clarity.piecePaint(focus))
         }

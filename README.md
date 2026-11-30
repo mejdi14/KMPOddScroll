@@ -220,8 +220,10 @@ or tilt up to the ceiling. The view stays where you release it. In the demo, the
 framed painting already shows the mate-in-three puzzle. Tap the board or choose
 **Play chess** to zoom in and play White. Tap or drag a painted piece.
 The left player’s hand reaches into the close-up to move Black’s piece. Tap **Hint** to see the next winning
-move. Your position follows you back to the chess room and into the frame in
-the studio.
+move. After you win, return to the chess room to see both girls looking at you.
+The girl on the left scowls and the girl on the right smiles. ImageGen supplied
+the two expressions. Your position and the girls’ reactions follow you back
+into the frame in the studio.
 [Painting reproduction via Wikimedia Commons](https://commons.wikimedia.org/wiki/File%3AThe_Chess_Players%2C_John_Lavery_%281929%29.jpg).
 
 Osman Hamdi Bey’s *Two Musician Girls* hangs on the right wall of the chess room.

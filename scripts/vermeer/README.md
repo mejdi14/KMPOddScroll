@@ -75,6 +75,14 @@ the bundled painting for the treatment of figures and textiles. [Painting refere
 - The two petal throwers follow their handfuls down toward the players. The woman with the fan lowers it to see over the rail. The two people at the far right lean shoulder to shoulder toward the same performance.
 - In the central bay the curly-haired listener rests on both forearms, ahead of the two taller women. The gentleman in saffron stripes braces an elbow and watches from the left.
 
+#### The chess players after checkmate
+
+The built-in ImageGen edit used `art/chess-players-original.jpg` as its reference.
+The feathered head and neckline crops share one transparent layer, aligned at
+(375, 205) in the original painting. [Painted expressions](../../shared/src/commonMain/composeResources/drawable/museum_chess_win_faces.webp)
+
+> Edit the supplied reproduction of John Lavery’s The Chess Players as a registered second frame of the very same oil painting, after White wins. Lift and turn just the heads enough for BOTH girls to look straight out at the viewer. Give the girl on the left in dusty mauve a distinctly angry scowl with knitted brows and pressed lips. Give the girl on the right in white a warm, unmistakably happy smile with lifted cheeks. Keep the girls’ likenesses and ages, hair colours, period bobs, head sizes, necks and shoulder positions. Paint the new faces in the source’s loose, soft-edged strokes, muted flesh tones, and warm side light, with the same level of detail as their hands. Keep the original full-canvas framing, bodies, clothing, board and room in exact registration. No text or additions.
+
 #### Hand for the chess close-up
 
 ```text

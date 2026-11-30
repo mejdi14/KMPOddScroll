@@ -75,6 +75,7 @@ class GalleryWallScene internal constructor(
     internal val textures: List<ImageBitmap>,
     chessPlate: ImageBitmap? = null,
     chessPieces: ImageBitmap? = null,
+    chessWinFaces: ImageBitmap? = null,
     internal val chessRoom: ChessRoomViews? = null,
 ) {
     internal val hFov: Float
@@ -111,7 +112,7 @@ class GalleryWallScene internal constructor(
         val wallIndex = decoded.indexOfFirst { it.texture == VERMEER_WALL_TEXTURE }
         val wall = decoded.getOrNull(wallIndex)
         val atlas = textures.getOrNull(VERMEER_WALL_TEXTURE)
-        if (chessPlate != null && chessPieces != null && atlas != null && wall != null &&
+        if (chessPlate != null && chessPieces != null && chessWinFaces != null && atlas != null && wall != null &&
             wall.weight.size >= CHESS_FRAME_VERTICES) {
             // Give the framed canvas its own texture while keeping its original triangles
             // and draw order. Even a partially visible frame shows the current position.
@@ -129,7 +130,7 @@ class GalleryWallScene internal constructor(
                 face.uv[i] -= origin.x.toFloat()
                 face.uv[i + 1] -= origin.y.toFloat()
             }
-            chessPicture = ScenePicture(atlas, origin, size, chessPlate, chessPieces)
+            chessPicture = ScenePicture(atlas, origin, size, chessPlate, chessPieces, chessWinFaces)
         } else {
             chessFrameLayer = null
             chessPicture = null
@@ -144,6 +145,7 @@ internal class ScenePicture(
     val size: IntSize,
     val plate: ImageBitmap,
     val pieces: ImageBitmap,
+    val winFaces: ImageBitmap,
 ) {
     // Prepare the masks alongside the decoded painting, before the room animates.
     val clarity = ChessClarity(plate, pieces)

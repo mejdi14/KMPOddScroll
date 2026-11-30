@@ -28,6 +28,7 @@ internal class ChessPosition private constructor(
     operator fun get(square: Int): ChessPiece? = squares.getOrNull(square)
 
     val isInitialArrangement: Boolean get() = squares == puzzle.squares
+    val whiteWon: Boolean get() = turn == ChessSide.BLACK && status == ChessStatus.CHECKMATE
 
     val status: ChessStatus by lazy {
         val inCheck = kingIsAttacked(turn)

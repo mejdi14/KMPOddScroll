@@ -232,6 +232,16 @@ internal val chessPhotoInFrame = Rect(14f, 15f, 498f, 325f)
 internal const val PHOTO_W = 1920f
 internal const val PHOTO_H = 1228f
 
+// Top left of the two painted faces in the original 1920 × 1228 reproduction.
+private val winFacesOrigin = IntOffset(375, 205)
+
+internal fun DrawScope.drawChessPlate(picture: ScenePicture, position: ChessPosition) {
+    drawImage(picture.plate, filterQuality = FilterQuality.Medium)
+    if (position.whiteWon) {
+        drawImage(picture.winFaces, dstOffset = winFacesOrigin, filterQuality = FilterQuality.Medium)
+    }
+}
+
 internal fun DrawScope.drawChessFrame(picture: ScenePicture, position: ChessPosition) {
     drawImage(picture.atlas, srcOffset = picture.origin, srcSize = picture.size,
         dstSize = picture.size, filterQuality = FilterQuality.Medium)
@@ -239,7 +249,7 @@ internal fun DrawScope.drawChessFrame(picture: ScenePicture, position: ChessPosi
         translate(chessPhotoInFrame.left, chessPhotoInFrame.top)
         scale(chessPhotoInFrame.width / PHOTO_W, chessPhotoInFrame.height / PHOTO_H, Offset.Zero)
     }) {
-        drawImage(picture.plate, filterQuality = FilterQuality.Medium)
+        drawChessPlate(picture, position)
         drawChessPieces(ChessPiecePaint(picture.pieces), position.paintOrder())
     }
 }

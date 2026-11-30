@@ -131,9 +131,13 @@ internal fun InsideChessRoom(
             Canvas(Modifier.fillMaxSize()
                 .semantics {
                     if (head != null) {
-                        contentDescription = if (inCourtyard)
+                        contentDescription = if (inCourtyard) {
                             "Inside Two Musician Girls. Look left or right along the courtyard, or up at the balcony."
-                        else "Inside The Chess Players. Look around, play chess or inspect the painting on the right wall."
+                        } else buildString {
+                            append("Inside The Chess Players. ")
+                            if (position.whiteWon) append("Both girls look at you. The left girl scowls and the right girl smiles. ")
+                            append("Look around, play chess or inspect the painting on the right wall.")
+                        }
                         customActions = listOf(
                             CustomAccessibilityAction("Look forward") { head.aim(0f, head.forwardPitch); true },
                             CustomAccessibilityAction("Look left") {
@@ -181,7 +185,7 @@ internal fun InsideChessRoom(
                     val board = smoothstep(0f, 1f, boardFocus.value)
                     val inspect = smoothstep(0f, 1f, portraitFocus.value)
                     room.place(size, photo, walk, gaze.direction, board, inspect, musicEntry.photo)
-                    room.draw(this, picture, board, inspect, drawPieces)
+                    room.draw(this, picture, position, board, inspect, drawPieces)
                     boardVisible = room.seesBoard(size)
                     portraitVisible = room.seesMusic(size)
                 }
