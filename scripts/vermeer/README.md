@@ -57,10 +57,11 @@ shoulders and the rail. The petals follow the fingertips through release.
 
 #### Where the paintings meet their rooms
 
-The built-in ImageGen tool supplied three paint studies. Each WebP carries its full prompt in the XMP description.
+The built-in ImageGen tool supplied the following paint studies. Each WebP carries its full prompt in the XMP description.
 
 - The chess-room repair follows the rug weave past the book and ivory pieces, the legs of the side table, and the red chair. A transparent center keeps the players and board registered to the reproduction. [Painted edges](../museum/studies/chess-room-join.webp)
 - The parquet study uses a plan view of the boards between the back runner and the green tablecloth as its reference. The cubemap projects its interlocking staves onto the floor and shades them from the left windows. [Parquet study](../museum/studies/chess-parquet.webp)
+- The chess walls use a straight-on elevation of ten walnut panels and olive plaster, painted from the window pier and the wall beneath the framed duet. The dado rail, skirting and cornice meet at the corners. The panorama supplies the color of the light at each join. [Wall elevation](../museum/studies/chess-wall-panels.webp)
 - The musicians’ repair continues the dark cabinet, carpeted stair, and carved marble plinth. The narrow blue vine up to the soffit comes from the original glazed tiles. The paving below the rug comes from the complete ochre motif between the slippers. [Painted edges and tile border](../museum/studies/musicians-front-join.webp)
 
 #### Furnishings beneath the musicians’ balcony

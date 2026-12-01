@@ -7,7 +7,7 @@ import argparse
 from pathlib import Path
 
 import numpy as np
-from PIL import Image, ImageFilter
+from PIL import Image, ImageDraw, ImageFilter
 
 
 STUDIES = Path(__file__).resolve().parent / "studies"
@@ -17,6 +17,11 @@ CHESS_PANORAMA = (0, 2345, 2530, 558)
 CHESS_EYE_HEIGHT = .176
 CHESS_LEFT_WALL_OFFSET = .49
 CHESS_LEFT_WALL_SLOPE = .27
+# The skirting under the gilt frame reaches (5119, 1953) at the right edge.
+# Follow that painted line through the join and the back-wall corner at x=.40.
+CHESS_RIGHT_WALL_OFFSET = .333
+CHESS_RIGHT_WALL_SLOPE = -.023
+CHESS_RIGHT_FAR_SLOPE = (.40 - (CHESS_RIGHT_WALL_OFFSET + .52 * CHESS_RIGHT_WALL_SLOPE)) / .48
 # The wide study extends the registered musicians' painting 1314 pixels to the left.
 # The animated layers still use the narrow study's origin and the same focal length.
 WIDE_FRONT_OFFSET = 1314
@@ -70,6 +75,11 @@ def project(ray, camera):
 
 def mirror(value, span):
     return span - np.abs(value % (2 * span) - span)
+
+
+def chess_right_wall_x(z):
+    return np.maximum(CHESS_RIGHT_WALL_OFFSET + CHESS_RIGHT_WALL_SLOPE * z,
+                      .40 + CHESS_RIGHT_FAR_SLOPE * (z - 1))
 
 
 def grain(image, x, y):
@@ -134,7 +144,7 @@ class ChessParquet:
         left_gap = (x + CHESS_LEFT_WALL_OFFSET - CHESS_LEFT_WALL_SLOPE * z) / np.hypot(
             1, CHESS_LEFT_WALL_SLOPE
         )
-        wall_gap = np.minimum.reduce((left_gap, .40 - x, 1 - np.abs(z)))
+        wall_gap = np.minimum.reduce((left_gap, chess_right_wall_x(z) - x, 1 - np.abs(z)))
         daylight = (1 - smooth(-.29, .38, x)) * (.25 + .75 * smooth(-.76, .27, z))
         shade = 1 - smooth(0, .068, wall_gap)
         return wood * (.79 + .18 * daylight - .075 * shade)[..., None]
@@ -144,10 +154,32 @@ class ChessRoom:
     def __init__(self):
         self.art = room_study("chess-room-a-panorama.webp", (5120, 2048),
                               join="chess-room-join.webp", origin=(1339, 487))
-        self.plaster = self.art[90:355, 4770:5060]
+        with Image.open(STUDIES / "chess-wall-panels.webp") as study:
+            wall = np.asarray(study.convert("RGB"), dtype=np.float32)
+            self.wall_underpaint = np.asarray(study.filter(ImageFilter.GaussianBlur(10)), dtype=np.float32)
+        self.wall_paint = np.pad(wall, ((0, 0), (0, 1), (0, 0)), mode="wrap")
+        # Two narrow color profiles capture how the window light falls on the
+        # plaster and wood at the left and right ends of the painted panorama.
+        ends = [self.art[:, :18].mean(axis=1), self.art[:, -18:].mean(axis=1)]
+        self.edge_color = np.stack([
+            np.asarray(Image.fromarray(np.uint8(end[:, None])).filter(ImageFilter.GaussianBlur(18)),
+                       dtype=np.float32)[:, 0] for end in ends
+        ], axis=1)
         self.ceiling = self.art[3:71, 2100:3440]
         self.cornice = self.art[89:117, 2210:2680]
         self.parquet = ChessParquet()
+        # Exposed plaster on the window pier, back wall and portrait wall of
+        # the registered panorama. Reserve the cornice, furniture and frames.
+        mask = Image.new("L", (5120, 960))
+        plaster = ImageDraw.Draw(mask)
+        plaster.polygon([(1003, 0), (1314, 0), (1319, 717), (1000, 752)], fill=255)
+        plaster.polygon([(2013, 119), (3470, 119), (3910, 0), (5119, 0),
+                         (5119, 942), (3510, 694), (2970, 660), (2017, 629)], fill=255)
+        for box in [(2230, 351, 2562, 627), (2642, 277, 3005, 725),
+                    (2996, 489, 3240, 726), (3443, 349, 3609, 680)]:
+            plaster.rectangle(box, fill=0)
+        plaster.polygon([(4261, 135), (4700, 40), (4740, 841), (4262, 764)], fill=0)
+        self.plaster_mask = np.asarray(mask.filter(ImageFilter.GaussianBlur(12)), dtype=np.float32)[..., None] / 255
 
     def __call__(self, ray):
         x, y, z = ray
@@ -158,7 +190,8 @@ class ChessRoom:
         # Match the left wall's footprint to the painted baseboard from the
         # panorama edge to the back corner. Continue that plane around the viewer.
         left_wall = (-x + CHESS_LEFT_WALL_SLOPE * z) / CHESS_LEFT_WALL_OFFSET
-        right_wall = x / .40
+        right_wall = np.minimum((x - CHESS_RIGHT_WALL_SLOPE * z) / CHESS_RIGHT_WALL_OFFSET,
+                                (x - CHESS_RIGHT_FAR_SLOPE * z) / (.40 - CHESS_RIGHT_FAR_SLOPE))
         side_depth = np.maximum(left_wall, right_wall)
         walls = np.maximum(side_depth, np.abs(z))
         down = np.maximum(-y, 0) / CHESS_EYE_HEIGHT
@@ -167,21 +200,6 @@ class ChessRoom:
         side = side_depth > np.abs(z)
         along = np.where(side, pz, px)
         left = side & (left_wall > right_wall)
-        # The strip on the left comes from the plaster pier between the windows.
-        wall_u = np.where(left, 1040 + mirror(along * 2250, 173),
-                          4800 + mirror(along * 3200, 314))
-        right_wall_v = cy - py * (wall_u - cx) / .40
-        # Match both the dado and the skirting lines measured on the window pier.
-        # The rail at the panorama's left edge is 0.046 units below the eye.
-        left_base = 1342 - .48 * (wall_u - 1040)
-        left_rail = 755 - .094 * (wall_u - 1040)
-        left_wall_v = left_rail + (-.046 - py) * (left_base - left_rail) / (CHESS_EYE_HEIGHT - .046)
-        wall_v = np.where(left, left_wall_v, right_wall_v)
-        wall = sample(self.art, wall_u, wall_v)
-        # Above the photographed strip, continue the plaster up to the cornice
-        # rather than extruding its last scanline up the taller side walls.
-        plaster = grain(self.plaster, along * 1600, py * 1720)
-        wall = blend(wall, plaster, 1 - smooth(0, 110, wall_v))
         # The painted cornices meet the front wall at (2010, 93) and (3472, 93).
         # Continue their slopes along the side walls, then level them off behind
         # the viewer. At the rear, the trim turns at the same corners as the dado.
@@ -189,12 +207,51 @@ class ChessRoom:
         wall_z = z / np.maximum(walls, .001)
         cornice_z = np.where(wall_z >= .4, wall_z, .2 + np.maximum(wall_z, 0) ** 2 / .8)
         left_height = .29 * CHESS_LEFT_WALL_OFFSET
-        right_height = .265 * .40
         left_height += (rise - left_height) * cornice_z
-        right_height += (rise - right_height) * cornice_z
+        right_height = .265 * chess_right_wall_x(cornice_z) + (rise - .265 * .40) * cornice_z
         left_x = -CHESS_LEFT_WALL_OFFSET + CHESS_LEFT_WALL_SLOPE * wall_z
-        across = np.clip((x / np.maximum(walls, .001) - left_x) / (.40 - left_x), 0, 1)
-        lintel = walls * (left_height + (right_height - left_height) * across)
+        right_x = chess_right_wall_x(wall_z)
+        across = np.clip((x / np.maximum(walls, .001) - left_x) / (right_x - left_x), 0, 1)
+        cornice_height = left_height + (right_height - left_height) * across
+        lintel = walls * cornice_height
+        # Set the dado to the rail on the left pier and under the framed duet.
+        # Both endpoints of the rear rail meet the side mouldings at the corner
+        # stiles. The skirting meets the floor on all three elevations.
+        rail = -.046 - .004 * across
+        skirting = -.150 + .012 * across
+        panel = np.where(side, np.where(left, (1 + pz) * 9.5, (1 - pz) * 9),
+                         (1 - across) * 11)
+        # The ten-bay elevation is straight on: rows 395 and 723 mark the
+        # top of the rail and foot of the skirting, respectively.
+        wall_u = (panel / 10 % 1) * (self.wall_paint.shape[1] - 1)
+        wall_v = np.where(py >= rail, 395 * (cornice_height - py) / (cornice_height - rail),
+                          395 + 263 * (rail - py) / (rail - skirting))
+        wall_v = np.where(py < skirting, 658 + 65 * (skirting - py) / (skirting + CHESS_EYE_HEIGHT), wall_v)
+        pigment = sample(self.wall_paint, wall_u, wall_v)
+        # Cool the recesses at the corners. The windows are in the left wall:
+        # their diffuse light falls obliquely over the facing plaster and dado.
+        corner_gap = np.where(side, 1 - np.abs(pz), np.minimum(px - left_x, right_x - px))
+        contact = 1 - smooth(0, .13, corner_gap)
+        cornice_shadow = 1 - smooth(.004, .036, cornice_height - py)
+        exposure = np.where(left, .87, .95) - .075 * contact - .048 * cornice_shadow
+        wall = pigment * exposure[..., None]
+        light_z = pz - .53 * py
+        spill = np.exp(-((light_z - .08) / .23) ** 2 - ((py - .002) / .12) ** 2)
+        mullion = .52 + .48 * smooth(.006, .027, np.abs(light_z - .085))
+        window = spill * mullion * smooth(-.24, .38, px)
+        wall += window[..., None] * (26, 19, 9)
+        edge_z = np.where(left, CHESS_LEFT_WALL_OFFSET / (cx / focal + CHESS_LEFT_WALL_SLOPE),
+                          CHESS_RIGHT_WALL_OFFSET / ((width - 1 - cx) / focal - CHESS_RIGHT_WALL_SLOPE))
+        edge_row = cy - py * focal / edge_z
+        seam = side & (np.abs(pz - edge_z) < .14) & (down < walls) & (y < lintel)
+        # Carry each side's color into the new wall while preserving the sharp
+        # edges of its mouldings. Above the painting only the elevation is visible.
+        exterior = sample(self.wall_underpaint, wall_u[seam], wall_v[seam]) * exposure[seam, None]
+        exterior += window[seam, None] * (26, 19, 9)
+        target = sample(self.edge_color, (~left[seam]).astype(np.float32), edge_row[seam])
+        tint = ((1 - smooth(.004, .14, np.abs(pz[seam] - edge_z[seam]))) *
+                smooth(-150, 15, edge_row[seam]))
+        wall[seam] += np.clip(target - exterior, -24, 24) * tint[..., None]
         trim_v = (lintel - y) * distance * focal
         trim = sample(self.cornice, mirror(along * 2345, self.cornice.shape[1] - 1), trim_v)
         wall = blend(wall, trim, 1 - smooth(19, 27, trim_v))
@@ -219,7 +276,21 @@ class ChessRoom:
         # Simply reflecting the image there would fold the cornice back on itself.
         side_slope = np.where(u < cx, .29, -.265)
         edge_u = u - np.minimum(v, 0) / side_slope
-        return blend(sample(self.art, edge_u, np.maximum(v, 0)), shell, extension)
+        side_edge = seam & (depth > 0) & (v >= 0) & ((u < 0) | (u > width - 1))
+        edge_v = np.where(side_edge, edge_row, np.maximum(v, 0))
+        picture = sample(self.art, edge_u, edge_v)
+        # Restore the brushwork through the two vertical outpainting joins.
+        # Use the same projected wall elevation on either side while retaining
+        # the existing light around the doorway and the shadows of the frames.
+        painted = (depth > 0) & (v >= 0) & (v < 960) & (extension < 1)
+        mask = sample(self.plaster_mask, u[painted], v[painted])[:, 0]
+        wash = sample(self.wall_underpaint, wall_u[painted], wall_v[painted])
+        join = np.minimum(np.abs(u[painted] - 1024), np.abs(u[painted] - 4096))
+        mix = .20 + .29 * (1 - smooth(8, 118, join))
+        picture[painted] += mask[:, None] * (
+            (wall[painted] - picture[painted]) * mix[:, None] + .63 * (pigment[painted] - wash)
+        )
+        return blend(picture, shell, extension)
 
 
 class CourtyardFloor:
