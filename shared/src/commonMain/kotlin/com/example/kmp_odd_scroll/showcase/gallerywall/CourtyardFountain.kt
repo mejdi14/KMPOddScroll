@@ -18,12 +18,10 @@ internal class CourtyardFountain {
     // Same eye-facing 900 × 600 study and floor contact as CourtyardFurnishing in build_room_cubes.py.
     private val distance = hypot(-.66f, .49f)
     private val focal = 900f * distance / .48f
-    private val plane = PaintedPlane.study(
-        449.5f, .93f * 599f + focal * (2784f - 3154f) / (1410f * distance),
-        focal, atan2(-.66f, .49f),
-    )
+    private val eye = Offset(449.5f, .93f * 599f + focal * (2784f - 3154f) / (1410f * distance))
+    private val plane = PaintedPlane.study(eye.x, eye.y, focal, atan2(-.66f, .49f))
     private val waterBounds = Rect(196f, 9f, 698f, 355f)
-    private val birds = CourtyardBirds()
+    private val birds = CourtyardBirds(eye, focal)
     private val glint = Color(0xFFFFEDD1)
     private val reflectedSky = Color(0xFFBBD8D6)
     private val reflectedStone = Color(0xFF837D65)
