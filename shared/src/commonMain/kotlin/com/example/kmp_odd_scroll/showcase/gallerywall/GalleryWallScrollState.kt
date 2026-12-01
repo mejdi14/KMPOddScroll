@@ -257,15 +257,6 @@ class GalleryWallScrollState internal constructor(walkIn: Boolean = true) {
     /** The painting the walk is towards, or would be: the one in the middle until it starts. */
     internal val subject: Int get() = if (looking || walk > 0f) visited else centred
 
-    /** The host has already walked up to the canvas and can now lift its glass. */
-    internal fun startInspection() {
-        looking = true
-        arrived = true
-        walk = 1f
-        apart = 1f
-        inspected = true
-    }
-
     /** Start at the end of the usual walk so backing out follows the same route. */
     internal fun startInside(index: Int, hang: Hang) {
         visited = index

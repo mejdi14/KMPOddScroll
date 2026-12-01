@@ -660,7 +660,7 @@ fun GalleryWallScroll(
                 if (current) chessPosition = to
                 current
             }
-            InsideChessRoom(chessRoom, picture, chessTravel, chessPosition, play, background, contentColor) { chessEntry = null }
+            InsideChessRoom(chessRoom, picture, chessTravel, chessPosition, play) { chessEntry = null }
         }
     }
 }

@@ -227,8 +227,7 @@ into the frame in the studio.
 [Painting reproduction via Wikimedia Commons](https://commons.wikimedia.org/wiki/File%3AThe_Chess_Players%2C_John_Lavery_%281929%29.jpg).
 
 Osman Hamdi Bey’s *Two Musician Girls* hangs on the right wall of the chess room.
-Turn right and tap the painting
-or choose **Inspect** to study it. Choose **Step inside** to enter the Ottoman
+Turn right and tap the painting or choose **Step inside** to enter the Ottoman
 courtyard. The view opens from the original painting onto a high carved balcony
 with thirteen listeners as the musicians play an original tanbur and
 tambourine duet. The seated player lifts her tambourine from the rug on the
@@ -242,8 +241,7 @@ Drag down to look up at the balcony. The listeners lean in, lift their brows and
 Two children, a man in a fez and a woman in red wave to the musicians in turn.
 Their handfuls of rose and ochre petals flutter down toward the musicians.
 Drag sideways to find the inlaid doorway on the left and the daylight through
-the tiled wall’s stone lattice window on the right. Choose **‹ Painting** to return to the study,
-then **Chess room** to return to the room.
+the tiled wall’s stone lattice window on the right. Choose **‹ Chess room** to return.
 [Supplied reproduction via Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Osman_Hamdi_Bey_-_Two_Musician_Girls_-_Google_Art_Project.jpg) · [Duet close-up](media/two-musician-girls.mp4) · [Courtyard view](media/two-musician-girls-courtyard.webp).
 
 On the door wall, a celestial globe

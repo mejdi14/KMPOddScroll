@@ -17,6 +17,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
@@ -24,7 +25,6 @@ import androidx.compose.ui.backhandler.BackHandler
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.isSpecified
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
@@ -35,11 +35,18 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.example.kmp_odd_scroll.showcase.internal.smoothstep
+import kotlinx.coroutines.flow.first
 import kotlin.math.abs
 
 // Bearings of the doorway and the pierced window on the courtyard’s long walls.
 private const val COURTYARD_DOOR_YAW = -1.80f
 private const val COURTYARD_WINDOW_YAW = 2.06f
+
+private suspend fun Animatable<Float, AnimationVector1D>.travelTo(target: Float, durationMs: Int) {
+    if (value != target) {
+        animateTo(target, tween((durationMs * abs(target - value)).toInt(), easing = LinearEasing))
+    }
+}
 
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
@@ -49,19 +56,16 @@ internal fun InsideChessRoom(
     travel: Animatable<Float, AnimationVector1D>,
     position: ChessPosition,
     onMove: (ChessPosition, ChessPosition) -> Boolean,
-    background: Color,
-    contentColor: Color,
     returnToStudio: () -> Unit,
 ) {
     val room = remember(views) { ChessInterior(views) }
     val gaze = remember { RoomGaze(0f, .84f, -.55f, .60f) }
     val boardFocus = remember { Animatable(0f) }
     val portraitFocus = remember { Animatable(0f) }
-    val inspection = remember { NestedPaintingInspectionState() }
-    val visit = rememberMusiciansVisit(inspection)
+    val courtyardTravel = remember { Animatable(0f) }
+    val visit = rememberMusiciansVisit()
     var leaving by remember { mutableStateOf(false) }
     var atBoard by remember { mutableStateOf(false) }
-    var atPortrait by remember { mutableStateOf(false) }
     var boardVisible by remember { mutableStateOf(false) }
     var portraitVisible by remember { mutableStateOf(false) }
     val balconyDiscovered by remember(visit) { derivedStateOf { visit.audienceSeconds >= 0.0 } }
@@ -71,13 +75,12 @@ internal fun InsideChessRoom(
     val musicEntry = remember(viewport) {
         PaintingEntry.study(viewport, musiciansCanvas)
     }
-    val music = remember(views) { GalleryWallItem(views.musicians, "Two Musician Girls", "Osman Hamdi Bey") }
-    val exploring by remember {
-        derivedStateOf { travel.value == 1f && !leaving && !atBoard && !atPortrait &&
-            boardFocus.value == 0f && portraitFocus.value == 0f && !inspection.active }
+    val exploring by remember(visit) {
+        derivedStateOf { travel.value == 1f && !leaving && !atBoard && !visit.inside &&
+            boardFocus.value == 0f && portraitFocus.value == 0f }
     }
     val playing by remember { derivedStateOf { atBoard && boardFocus.value == 1f } }
-    val inCourtyard by remember { derivedStateOf { inspection.inside && inspection.stepIn == 1f } }
+    val inCourtyard by remember(visit) { derivedStateOf { visit.inside && courtyardTravel.value == 1f } }
     val head = when {
         exploring -> gaze
         inCourtyard -> visit.gaze
@@ -86,10 +89,10 @@ internal fun InsideChessRoom(
     val men = remember(position) { position.paintOrder() }
     val silhouettes = remember(picture) { ChessSilhouettes(picture.pieces) }
 
-    fun inspectPortrait() {
+    fun enterCourtyard() {
         if (!exploring) return
         gaze.hold()
-        atPortrait = true
+        visit.enter()
     }
 
     fun playBoard(tap: Offset? = null) {
@@ -103,9 +106,9 @@ internal fun InsideChessRoom(
         atBoard = true
     }
 
-    BackHandler(enabled = !inspection.active) {
+    BackHandler {
         when {
-            atPortrait || portraitFocus.value > 0f -> atPortrait = false
+            visit.inside || portraitFocus.value > 0f -> visit.leave()
             atBoard || boardFocus.value > 0f -> atBoard = false
             else -> leaving = true
         }
@@ -117,13 +120,17 @@ internal fun InsideChessRoom(
         if (leaving) returnToStudio()
     }
     LaunchedEffect(atBoard) {
-        val goal = if (atBoard) 1f else 0f
-        boardFocus.animateTo(goal, tween((1100 * abs(goal - boardFocus.value)).toInt(), easing = LinearEasing))
+        boardFocus.travelTo(if (atBoard) 1f else 0f, 1100)
     }
-    LaunchedEffect(atPortrait) {
-        val goal = if (atPortrait) 1f else 0f
-        portraitFocus.animateTo(goal, tween((1050 * abs(goal - portraitFocus.value)).toInt(), easing = LinearEasing))
-        if (atPortrait) inspection.open()
+    LaunchedEffect(visit, visit.inside) {
+        if (visit.inside) {
+            portraitFocus.travelTo(1f, 1050)
+            snapshotFlow { visit.performance }.first { it != null }
+            courtyardTravel.travelTo(1f, 2600)
+        } else {
+            courtyardTravel.travelTo(0f, 1600)
+            portraitFocus.travelTo(0f, 1050)
+        }
     }
 
     Box(Modifier.fillMaxSize().clipToBounds().onSizeChanged { viewport = it }) {
@@ -137,7 +144,7 @@ internal fun InsideChessRoom(
                         } else buildString {
                             append("Inside The Chess Players. ")
                             if (position.whiteWon) append("Both girls look at you. The left girl scowls and the right girl smiles. ")
-                            append("Look around, play chess or inspect the painting on the right wall.")
+                            append("Look around, play chess or enter the music painting on the right wall.")
                         }
                         customActions = listOf(
                             CustomAccessibilityAction("Look forward") { head.aim(0f, head.forwardPitch); true },
@@ -156,7 +163,7 @@ internal fun InsideChessRoom(
                 }
                 .pointerInput(exploring, position) {
                     if (exploring) detectTapGestures { point ->
-                        if (room.hitsMusic(point)) inspectPortrait() else playBoard(point)
+                        if (room.hitsMusic(point)) enterCourtyard() else playBoard(point)
                     }
                 }
                 .pointerInput(head) {
@@ -181,12 +188,12 @@ internal fun InsideChessRoom(
                     }
                 }) {
                 if (viewport == IntSize.Zero) return@Canvas
-                val depth = inspection.stepIn
+                val depth = courtyardTravel.value
                 if (depth < 1f) chessEntry.draw(this, travel.value) { photo, walk ->
                     val board = smoothstep(0f, 1f, boardFocus.value)
-                    val inspect = smoothstep(0f, 1f, portraitFocus.value)
-                    room.place(size, photo, walk, gaze.direction, board, inspect, musicEntry.photo)
-                    room.draw(this, picture, position, board, inspect, drawPieces)
+                    val portrait = smoothstep(0f, 1f, portraitFocus.value)
+                    room.place(size, photo, walk, gaze.direction, board, portrait, musicEntry.photo)
+                    room.draw(this, picture, position, board, portrait, drawPieces)
                     boardVisible = room.seesBoard(size)
                     portraitVisible = room.seesMusic(size)
                 }
@@ -202,14 +209,14 @@ internal fun InsideChessRoom(
             else if (!hasLooked) ChessCaption("Drag to look around", caption)
             ChessCaption("‹  Studio", Modifier.align(Alignment.BottomStart).padding(16.dp)) { leaving = true }
             val action = Modifier.align(Alignment.BottomEnd).padding(16.dp)
-            if (portraitVisible) ChessCaption("Inspect", action, ::inspectPortrait)
+            if (portraitVisible) ChessCaption("Step inside", action, ::enterCourtyard)
             else if (boardVisible) ChessCaption("Play chess", action) { playBoard() }
         }
-        NestedPaintingInspection(music, inspection, musicEntry::photo, background, contentColor,
-            canEnter = visit.performance != null, onStep = visit::startDuet) { atPortrait = false }
-        if (inCourtyard) {
-            if (!balconyDiscovered) ChessCaption("Drag sideways to explore or down to look up", Modifier.align(Alignment.TopCenter).padding(16.dp))
-            ChessCaption("‹  Painting", Modifier.align(Alignment.BottomStart).padding(16.dp), inspection::stepOut)
+        if (visit.inside) {
+            val caption = Modifier.align(Alignment.TopCenter).padding(16.dp)
+            if (visit.performance == null) ChessCaption("Loading courtyard…", caption)
+            else if (inCourtyard && !balconyDiscovered) ChessCaption("Drag sideways to explore or down to look up", caption)
+            ChessCaption("‹  Chess room", Modifier.align(Alignment.BottomStart).padding(16.dp), visit::leave)
         }
     }
 }

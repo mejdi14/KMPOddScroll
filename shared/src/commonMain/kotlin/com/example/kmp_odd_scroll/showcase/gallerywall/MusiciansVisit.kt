@@ -32,6 +32,8 @@ import org.jetbrains.compose.resources.getDrawableResourceBytes
 import org.jetbrains.compose.resources.getSystemResourceEnvironment
 
 internal class MusiciansVisit(private val sound: MusiciansSound) {
+    var inside by mutableStateOf(false)
+        private set
     var performance by mutableStateOf<MusiciansPerformance?>(null)
     val gaze = RoomGaze(-.03f, 2.72f, -.40f, 1.16f)
     var seconds by mutableDoubleStateOf(0.0)
@@ -41,8 +43,9 @@ internal class MusiciansVisit(private val sound: MusiciansSound) {
     var audienceSeconds by mutableDoubleStateOf(-1.0)
         private set
 
-    // Browser audio starts in the Step inside click, while user activation is available.
-    fun startDuet() {
+    // Start audio in the painting tap or button click while browser user activation is available.
+    fun enter() {
+        inside = true
         gaze.faceForward()
         seconds = 0.0
         courtyardSeconds = 0.0
@@ -50,30 +53,33 @@ internal class MusiciansVisit(private val sound: MusiciansSound) {
         sound.play()
     }
 
+    fun leave() {
+        if (!inside) return
+        inside = false
+        gaze.hold()
+        sound.stop()
+    }
+
     suspend fun followScore() {
-        try {
-            var previous = withFrameNanos { it }
-            while (true) {
-                withFrameNanos { frame ->
-                    val dt = (frame - previous) / 1e9
-                    seconds = sound.positionSeconds() ?: (seconds + dt)
-                    courtyardSeconds += dt
-                    // The first glance upward wakes the women. In-flight petals
-                    // continue their descent if the visitor turns back to the duet.
-                    if (audienceSeconds >= 0.0) audienceSeconds += dt
-                    else if (gaze.direction.y > .35f) audienceSeconds = 0.0
-                    previous = frame
-                }
+        var previous = withFrameNanos { it }
+        while (true) {
+            withFrameNanos { frame ->
+                val dt = (frame - previous) / 1e9
+                seconds = sound.positionSeconds() ?: (seconds + dt)
+                courtyardSeconds += dt
+                // The first glance upward wakes the women. In-flight petals
+                // continue their descent if the visitor turns back to the duet.
+                if (audienceSeconds >= 0.0) audienceSeconds += dt
+                else if (gaze.direction.y > .35f) audienceSeconds = 0.0
+                previous = frame
             }
-        } finally {
-            sound.stop()
         }
     }
 }
 
 @OptIn(ExperimentalResourceApi::class)
 @Composable
-internal fun rememberMusiciansVisit(inspection: NestedPaintingInspectionState): MusiciansVisit {
+internal fun rememberMusiciansVisit(): MusiciansVisit {
     val sound = rememberMusiciansSound()
     val visit = remember(sound) { MusiciansVisit(sound) }
     LaunchedEffect(visit) {
@@ -106,8 +112,8 @@ internal fun rememberMusiciansVisit(inspection: NestedPaintingInspectionState): 
             }
         }
     }
-    LaunchedEffect(visit, inspection.inside) {
-        if (inspection.inside) visit.followScore() else visit.gaze.hold()
+    LaunchedEffect(visit, visit.inside) {
+        if (visit.inside) visit.followScore()
     }
     LaunchedEffect(visit) { visit.gaze.follow() }
     return visit
