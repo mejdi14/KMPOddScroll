@@ -129,6 +129,105 @@ def daylight_sky(x, y, z):
     return blend(clear, paint, cloud)
 
 
+class CourtyardGlaze:
+    def __init__(self):
+        with Image.open(DRAWABLES / "musicians_portrait.webp") as image:
+            portrait = np.asarray(image.convert("RGB"), dtype=np.float32)
+        self.tile_border = portrait[46:600, 683:766].copy()
+        # Two horizontal and two vertical repeats above the tanbur. The original
+        # tilts up four pixels to the right, with a one-pixel drift down a column.
+        u, v = np.meshgrid(np.arange(331, dtype=np.float32) / 315,
+                           np.arange(201, dtype=np.float32) / 187)
+        patch = sample(portrait, 325 + 315 * u + v, 45 - 4 * u + 187 * v)
+        horizontal = patch[:, :315].copy()
+        horizontal[:, :16] = blend(patch[:, 315:], horizontal[:, :16], smooth(0, 15, np.arange(16)))
+        cycle = horizontal[:187].copy()
+        cycle[:14] = blend(horizontal[187:], cycle[:14], smooth(0, 13, np.arange(14))[:, None])
+        self.green_mean = cycle.mean(axis=(0, 1))
+        # Remove the photographed light gradient from the repeat. Its broad
+        # blue cast belongs to that patch of wall and would form bands around
+        # a whole room. Keep the painted rosettes, glaze and fine joints.
+        wrapped = Image.fromarray(np.uint8(np.rint(np.pad(cycle, ((64, 64), (64, 64), (0, 0)), mode="wrap"))))
+        fine = np.asarray(wrapped.filter(ImageFilter.GaussianBlur(1.05)), dtype=np.float32)[64:-64, 64:-64]
+        broad = np.asarray(wrapped.filter(ImageFilter.GaussianBlur(24)), dtype=np.float32)[64:-64, 64:-64]
+        pigment = fine - broad + .21 * (broad - self.green_mean)
+        value = .24 * pigment[..., 0] + .63 * pigment[..., 1] + .13 * pigment[..., 2]
+        relief = .32 * pigment + .68 * value[..., None]
+        self.green_paint = np.pad(relief, ((0, 1), (0, 1), (0, 0)), mode="wrap")
+
+    def green(self, u, v, base):
+        # Keep each wall's illumination under the same bottle-green glaze and
+        # stencilled flowers. Coordinates are in the front elevation's pixels.
+        dx, dy = u - (2062 + 325), v - (2266 + 45)
+        det = 315 * 187 + 4
+        s, t = (187 * dx - dy) / det, (4 * dx + 315 * dy) / det
+        first = sample(self.green_paint, (s % 1) * 315, (t % 1) * 187)
+        second = sample(self.green_paint, ((s + .5) % 1) * 315, ((t + .5) % 1) * 187)
+        wash = sky_noise(s * .53, t * .46)
+        relief = blend(first, second, .18 + .62 * wash)
+        light = np.clip(base[..., 1] / 52, 0, 1.5)
+        body = .80 * base + .20 * self.green_mean
+        return body + relief * (.85 + .48 * light)[..., None] + (wash[..., None] - .5) * (3, 5, 3)
+
+    def blue(self, u, v, base):
+        # The reproductions of the surround are warmer than the cobalt vine on
+        # the canvas. Recover its cool ivory and blue-green shadows while
+        # retaining the large floral brushstrokes and painted window light.
+        ink = smooth(0, 76, base[..., 2] - base[..., 0])
+        glaze = blend(np.array([-12, -4, 9]), np.array([-19, -6, -17]), ink)
+        # Native vine plaques repeat at 138.4 px. A fine worn lip catches light
+        # along each joint and the individual firings vary slightly in value.
+        s, t = (u - 2829) / 138.4, (v - 2327) / 138.4
+        sx, ty = s % 1, t % 1
+        seam = 138.4 * np.minimum.reduce((sx, 1 - sx, ty, 1 - ty))
+        joint = 1 - smooth(.4, 2.5, seam)
+        lip = 1 - smooth(.1, 1.8, np.abs(np.minimum(sx, ty) * 138.4 - 2.4))
+        firing = sky_noise(np.floor(s), np.floor(t)) - .5
+        return base + glaze + ((3.8 * firing - 9 * joint + 4 * lip) * (1 - .5 * ink))[..., None]
+
+    def border(self, across, v):
+        # Cycle three complete repeats of the cobalt vine. The short overlap
+        # uses the neighboring painted repeat to soften the join.
+        height = 415.5
+        row = (v - 1275) / 1.15 % height
+        col = (across + .5) * (self.tile_border.shape[1] - 1)
+        paint = blend(sample(self.tile_border, col, row + 39),
+                      sample(self.tile_border, col, row + 39 - height),
+                      smooth(height - 16, height, row))
+        return paint * np.array([.88, .87, .86], np.float32)
+
+    def finish_front(self, front):
+        # Work only on exposed ceramic. The small corbels sit inside the green
+        # rectangle. The carved screen and the original duet overlap its base.
+        field = front[1350:2956, 124:2745]
+        light = Image.fromarray(np.uint8(field)).resize((162, 100), Image.Resampling.BOX)
+        light = np.asarray(light.filter(ImageFilter.GaussianBlur(.9)).resize(
+            (field.shape[1], field.shape[0]), Image.Resampling.BILINEAR), dtype=np.float32)
+        for top in range(0, len(field), 128):
+            part = field[top:top + 128]
+            v, u = np.indices(part.shape[:2], dtype=np.float32)
+            u += 124
+            v += 1350 + top
+            green = smooth(2, 10, part[..., 1] - part[..., 0]) * (1 - smooth(52, 74, part[..., 0]))
+            cabinet = smooth(938, 952, u) * (1 - smooth(2368, 2382, u)) * smooth(2273, 2284, v)
+            native = smooth(2267, 2300, v) * smooth(2049, 2065, u)
+            weight = green * (1 - cabinet) * (1 - native)
+            weight *= smooth(1353, 1361, v) * (1 - smooth(2946, 2955, v))
+            base = np.clip(light[top:top + len(part)], part - 15, part + 8)
+            part[:] = blend(part, self.green(u, v, base), weight)
+
+        blue = front[1226:2962, 2827:4875]
+        for top in range(0, len(blue), 128):
+            part = blue[top:top + 128]
+            v, u = np.indices(part.shape[:2], dtype=np.float32)
+            u += 2827
+            v += 1226 + top
+            # Follow the tile field into its existing marble returns.
+            weight = (smooth(2830, 2840, u) * (1 - smooth(4851, 4868, u))
+                      * smooth(1227, 1238, v) * (1 - smooth(2950, 2960, v)))
+            part[:] = blend(part, self.blue(u, v, part), weight)
+
+
 class ChessParquet:
     def __init__(self):
         # A plan view painted from the exposed boards between the back runner and
@@ -488,6 +587,8 @@ class Courtyard:
         self.pixel_step = 2 / face_size
         self.front = room_study("musicians-front-wide.webp", (5016, 3763),
                                 join="musicians-front-join.webp", origin=(1483, 1227))
+        self.glaze = CourtyardGlaze()
+        self.glaze.finish_front(self.front)
         # Clear the painted-in listeners with the registered empty arcade.
         # The performance draws the new audience even before their first wave.
         with Image.open(STUDIES / "musicians-high-balcony-lattice.webp") as arcade:
@@ -500,6 +601,19 @@ class Courtyard:
             band[:] = blend(band, plaster, smooth(0, 24, edge))
         self.left = room_study("musicians-side-left.webp", (1448, 1086))
         self.right = room_study("musicians-side-right.webp", (1448, 1086))
+        # Extract the side wall's light without baking its square tile seams
+        # or the pale stonework into the portrait's hexagonal glaze.
+        green_study = self.left[440:880]
+        weight = smooth(2, 10, green_study[..., 1] - green_study[..., 0])
+        weighted = np.dstack((green_study * weight[..., None], 255 * weight))
+        soft = Image.fromarray(np.uint8(np.rint(weighted))).filter(ImageFilter.GaussianBlur(12))
+        soft = np.asarray(soft, dtype=np.float32)
+        self.left_green_light = 255 * soft[..., :3] / np.maximum(soft[..., 3:], 1)
+        # Use the empty green fields for the rear wall's light falloff through
+        # the height of the tile course. The glaze supplies its surface detail.
+        near_green = self.left[479:859, 5:32].reshape(19, 20, 27, 3).mean(axis=(1, 2))
+        open_green = self.left[479:859, 904:1200].reshape(19, 20, 296, 3).mean(axis=(1, 2))
+        self.rear_green_light = np.stack((near_green, open_green), axis=1)
         _, focal, cx, _ = COURTYARD
         # Turn on the axes of the two outer columns. Seven front arcade bays
         # span the width; five bays at the same scale run down each side.
@@ -520,9 +634,85 @@ class Courtyard:
         return 1270 + (57 - 1270) * along, 200 + (1467 - 200) * along
 
     def back_column(self, x):
-        # Carry seven complete, unoccupied arcade bays between the rear posts.
+        # Retain the registered rear floor contact from the original study.
         along = (x - self.left_x) / (self.right_x - self.left_x)
         return 808 + mirror(7 * 247 * along, 247)
+
+    def rear_wall(self, along, wall_v, left_levels, left_rows, right_levels, right_rows):
+        # Continue the two distinct slab profiles between their corner heights.
+        # Both coordinate maps still reach their original stone and floor courses.
+        rail = left_levels[3]
+        divider = .625
+        # As on the painted facade, the deeper slab over the green wall
+        # returns into the blue wall immediately above the narrow vine.
+        turn = np.clip((along - divider + .014) / .028, 0, 1)
+        under_slab = (1 - turn) * left_levels[4] + turn * right_levels[4]
+        plinth_top = (1 - along) * left_levels[5] + along * right_levels[5]
+        slab_band = np.clip((wall_v - rail) / (under_slab - rail), 0, 1)
+        tile_course = np.clip((wall_v - under_slab) / (plinth_top - under_slab), 0, 1)
+        plinth_course = np.clip((wall_v - plinth_top) / (CourtyardFloor.FRONT_CONTACT - plinth_top), 0, 1)
+
+        def registered_rows(levels, rows):
+            return (np.interp(np.minimum(wall_v, rail), levels, rows) +
+                    (rows[4] - rows[3]) * slab_band +
+                    (rows[5] - rows[4]) * tile_course +
+                    (rows[6] - rows[5]) * plinth_course)
+
+        left_v = registered_rows(left_levels, left_rows)
+        right_v = registered_rows(right_levels, right_rows)
+
+        # Set the joins on the columns and use a different painted bay in each span.
+        bays = ((self.left, 307, 60), (self.left, 1055, 808),
+                (self.right, 453, 711), (self.left, 808, 560),
+                (self.right, 711, 964), (self.left, 560, 307),
+                (self.right, 1209, 964))
+        bay_fraction = np.clip(7 * along, 0, 7)
+        arcade = np.empty((along.size, 3), dtype=np.float32)
+        for index, (study, first, last) in enumerate(bays):
+            in_bay = (bay_fraction >= index) & (bay_fraction < index + 1)
+            if index == len(bays) - 1:
+                in_bay |= bay_fraction == len(bays)
+            row = left_v if study is self.left else right_v
+            u = first + (last - first) * (bay_fraction[in_bay] - index)
+            arcade[in_bay] = sample(study, u, row[in_bay])
+
+        # An uninterrupted stone course runs under the green and floral bays.
+        # The blue return draws from a section without the arched lattice.
+        plinth_join = .42
+        left_plinth_u = 756 + (1251 - 756) * np.clip(along / plinth_join, 0, 1.02)
+        right_plinth_u = 279 + (1242 - 279) * np.clip((along - plinth_join) / (1 - plinth_join), -.014, 1)
+        plinth = blend(sample(self.left, left_plinth_u, left_v),
+                       sample(self.right, right_plinth_u, right_v),
+                       smooth(plinth_join - .007, plinth_join + .007, along))
+        front_width = (self.right_x - self.left_x) * COURTYARD[1]
+        side_width = (1 - self.rear_z) * COURTYARD[1]
+        green_u = 135 - side_width - front_width * along
+        green_light = sample(self.rear_green_light, smooth(0, .28, along), (left_v - 489) / 20)
+        green = self.glaze.green(green_u, wall_v, green_light)
+
+        flowers_u = 208 + (964 - 208) * np.clip((along - divider) / (1 - divider), 0, 1)
+        blue_u = 4875 + side_width + front_width * (1 - along)
+        # Fill behind the rear corbels with the next painted repeat of the vine.
+        donor_column = np.abs((flowers_u - 208 + 125) % 250 - 125)
+        fill_corbel = (1 - smooth(18, 30, donor_column)) * (1 - smooth(464, 479, right_v))
+        floral_study = blend(sample(self.right, flowers_u, right_v),
+                             sample(self.right, flowers_u, right_v + 72), fill_corbel)
+        flowers = self.glaze.blue(blue_u, wall_v, floral_study)
+        tiles = blend(green, flowers, smooth(divider - .005, divider + .005, along))
+        # The cobalt vine beside the musicians marks the change of tile field.
+        border_width = 92 / front_width
+        border_u = (along - divider) / border_width
+        border = self.glaze.border(border_u, wall_v)
+        border_edge = 1 - smooth(.42, .5, np.abs(border_u))
+        tiles = blend(tiles, border, border_edge)
+        tiles = blend(tiles, plinth, smooth(-4, 5, wall_v - plinth_top))
+
+        # Preserve the drip edge and painted corbels in front of the tile field.
+        bay_edge = np.abs(bay_fraction - np.rint(bay_fraction))
+        stone = (1 - smooth(.05, .09, bay_edge)) * (1 - smooth(2, 15, arcade[:, 1] - arcade[:, 0]))
+        show_arcade = np.maximum(1 - smooth(-9, 1, wall_v - under_slab),
+                                 stone * (1 - smooth(65, 110, wall_v - under_slab)))
+        return blend(tiles, arcade, show_arcade)
 
     def __call__(self, ray):
         x, y, z = ray
@@ -557,16 +747,39 @@ class Courtyard:
         # study. Set its green panel inside the corner, clear of the stonework.
         panel = smooth(458, 575, left_v) * (1 - smooth(740, 870, left_v))
         left_u -= 52 * (1 - smooth(195, 395, left_u)) * panel
-        color[left] = sample(self.left, left_u, left_v)
+        left_wall = sample(self.left, left_u, left_v)
+        green = smooth(2, 9, left_wall[:, 1] - left_wall[:, 0])
+        green *= smooth(453, 464, left_v) * (1 - smooth(866, 871, left_v))
+        # Keep the painted recess and both of its stone and cobalt jambs intact.
+        doorway = smooth(399, 406, left_u) * (1 - smooth(738, 746, left_u))
+        green *= 1 - doorway * smooth(502, 512, left_v)
+        lattice = smooth(43, 48, left_u) * (1 - smooth(134, 139, left_u))
+        lattice *= smooth(582, 587, left_v) * (1 - smooth(728, 733, left_v))
+        green *= 1 - lattice
+        left_light = sample(self.left_green_light, left_u, left_v - 440)
+        tiled_left = self.glaze.green(135 - focal * (1 - pz[left]), wall_v[left], left_light)
+        color[left] = blend(left_wall, tiled_left, green)
         _, right_u = self.side_columns(pz[right])
         right_v = np.interp(wall_v[right], right_levels, right_rows)
         # The right study ends just short of its fifth column. Complete its
         # spring and capital with the same detail from two bays earlier.
-        color[right] = blend(sample(self.right, right_u, right_v),
-                             sample(self.right, right_u - 503, right_v),
-                             smooth(1415, 1445, right_u))
-        color[back] = sample(self.left, self.back_column(px[back]),
-                             np.interp(wall_v[back], left_levels, left_rows))
+        right_wall = blend(sample(self.right, right_u, right_v),
+                           sample(self.right, right_u - 503, right_v),
+                           smooth(1415, 1445, right_u))
+        blue = smooth(435, 446, right_v) * (1 - smooth(836, 841, right_v))
+        bracket = np.abs((right_u - 208 + 125) % 250 - 125)
+        blue *= np.maximum(smooth(18, 30, bracket), smooth(467, 478, right_v))
+        lattice = smooth(1083, 1101, right_u) * (1 - smooth(1324, 1343, right_u))
+        blue *= 1 - lattice * smooth(470, 481, right_v)
+        tiled_right = self.glaze.blue(4875 + focal * (1 - pz[right]), wall_v[right], right_wall)
+        right_wall = blend(right_wall, tiled_right, blue)
+        border_u = (right_u - 835) / 29
+        border_edge = 1 - smooth(.39, .5, np.abs(border_u))
+        border_edge *= smooth(436, 442, right_v) * (1 - smooth(832, 838, right_v))
+        color[right] = blend(right_wall, self.glaze.border(border_u, wall_v[right]), border_edge)
+        back_along = (px[back] - self.left_x) / (self.right_x - self.left_x)
+        color[back] = self.rear_wall(back_along, wall_v[back],
+                                     left_levels, left_rows, right_levels, right_rows)
 
         left_u, right_u = self.side_columns(pz[floor])
         color[floor] = self.floor(px[floor], pz[floor], left_u, right_u,

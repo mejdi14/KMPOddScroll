@@ -64,6 +64,8 @@ The built-in ImageGen tool supplied the following paint studies. Each WebP carri
 - The chess walls use a straight-on elevation of ten walnut panels and olive plaster, painted from the window pier and the wall beneath the framed duet. The dado rail, skirting and cornice meet at the corners. The panorama supplies the color of the light at each join. [Wall elevation](../museum/studies/chess-wall-panels.webp)
 - The musicians’ repair continues the dark cabinet, carpeted stair, and carved marble plinth. The narrow blue vine up to the soffit comes from the original glazed tiles. The paving below the rug comes from the complete ochre motif between the slippers. [Painted edges and tile border](../museum/studies/musicians-front-join.webp)
 
+The courtyard walls also carry the green hexagonal tiles painted above the tanbur. The vine beside the players marks the transition to the cobalt floral wall in the rear arcade. Seven individual painted bays supply its columns, corbels and lattice. [Original tilework](../../shared/src/commonMain/composeResources/drawable/musicians_portrait.webp)
+
 #### Furnishings beneath the musicians’ balcony
 
 Both studies used the original duet for the handling of paint and the courtyard for its scale and daylight. The cubemap places the fountain out on the open paving to the musicians’ left. The daybed is an unused study. [Fountain study](../museum/studies/musicians-fountain.webp) · [Daybed study](../museum/studies/musicians-daybed.webp)
