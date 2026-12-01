@@ -234,9 +234,10 @@ with thirteen listeners as the musicians play an original tanbur and
 tambourine duet. The seated player lifts her tambourine from the rug on the
 opening phrase. She supports its lower rim with one hand and alternates
 skin strikes, rim taps and shakes. ImageGen supplied the raised playing pose,
-the fabric revealed by the lift, the courtyard illustration and the balcony figures viewed from below.
+the fabric revealed by the lift, the courtyard illustration, the pigeons and the balcony figures viewed from below.
 A marble fountain stands on the open paving to the musicians’ left. Water spills from its upper bowl
-and sends ripples across the tiled basin as two swallows circle overhead.
+and sends ripples across the tiled basin. A rock pigeon drinks from the near rim while a second
+flies between the upper bowl and the opposite rim, pausing on the stone at each end.
 Drag down to look up at the balcony. The listeners lean in, lift their brows and smile.
 Two children, a man in a fez and a woman in red wave to the musicians in turn.
 Their handfuls of rose and ochre petals flutter down toward the musicians.

@@ -14,6 +14,7 @@ import kmpoddscroll.shared.generated.resources.musicians_courtyard_cube
 import kmpoddscroll.shared.generated.resources.musicians_figures
 import kmpoddscroll.shared.generated.resources.musicians_fret
 import kmpoddscroll.shared.generated.resources.musicians_pick
+import kmpoddscroll.shared.generated.resources.musicians_pigeons
 import kmpoddscroll.shared.generated.resources.musicians_room
 import kmpoddscroll.shared.generated.resources.musicians_tambourine_rest_drum
 import kmpoddscroll.shared.generated.resources.musicians_tambourine_rest_arm
@@ -85,6 +86,7 @@ internal fun rememberMusiciansVisit(inspection: NestedPaintingInspectionState): 
             }
             val courtyard = load(Res.drawable.musicians_courtyard_cube)
             val balcony = load(Res.drawable.musicians_balcony)
+            val pigeons = load(Res.drawable.musicians_pigeons)
             val room = load(Res.drawable.musicians_room)
             val figures = load(Res.drawable.musicians_figures)
             val pick = load(Res.drawable.musicians_pick)
@@ -99,7 +101,7 @@ internal fun rememberMusiciansVisit(inspection: NestedPaintingInspectionState): 
                 val player = TambourinePlayer(restDrum.await(), restArm.await(), farArm.await(), raisedDrum.await(), nearArm.await())
                 MusiciansPerformance(
                     courtyard.await(), BalconyAudience(balcony.await()), room.await(), figures.await(),
-                    pick.await(), fret.await(), player, score,
+                    pick.await(), fret.await(), player, score, CourtyardFountain(pigeons.await()),
                 )
             }
         }

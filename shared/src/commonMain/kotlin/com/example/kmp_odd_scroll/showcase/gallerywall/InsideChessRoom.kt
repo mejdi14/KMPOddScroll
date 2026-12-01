@@ -132,7 +132,8 @@ internal fun InsideChessRoom(
                 .semantics {
                     if (head != null) {
                         contentDescription = if (inCourtyard) {
-                            "Inside Two Musician Girls. Look left for two birds circling the flowing fountain, or up at the balcony."
+                            "Inside Two Musician Girls. Look left at the fountain. One pigeon drinks at the rim, " +
+                                "and another flies between the rim and the upper bowl. Look up to see the balcony."
                         } else buildString {
                             append("Inside The Chess Players. ")
                             if (position.whiteWon) append("Both girls look at you. The left girl scowls and the right girl smiles. ")

@@ -2,212 +2,176 @@ package com.example.kmp_odd_scroll.showcase.gallerywall
 
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.lerp
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
-import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
 import com.example.kmp_odd_scroll.showcase.internal.smoothstep
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
-import kotlin.math.hypot
 import kotlin.math.sin
-import kotlin.math.sqrt
 
-internal class CourtyardBirds(private val eye: Offset, private val focal: Float) {
+private val drinkPerch = Offset(134f, 329f)
+private val upperPerch = Offset(318f, 115f)
+private val lowerPerch = Offset(736f, 341f)
+private const val LEG_SECONDS = 6.1
+private const val TAKEOFF = 4.18f
+private val legs = floatArrayOf(-7f, 6f)
+
+internal class CourtyardBirds(private val atlas: ImageBitmap) {
     companion object {
-        // Both circuits, including the near pass with the wings fully spread, in study pixels.
-        val bounds = Rect(82f, -174f, 818f, 136f)
+        // Fountain study pixels, including the wings above the jet and the toes on the near rim.
+        val bounds = Rect(43f, -250f, 825f, 356f)
     }
 
-    private val birds = arrayOf(
-        Swallow(Offset(442f, 0f), Offset(294f, 213f), lapSeconds = 6.8, phase = .07, beatsPerSecond = 5.3),
-        Swallow(Offset(486f, -54f), Offset(223f, 171f), lapSeconds = -5.7, phase = .70, beatsPerSecond = 4.8),
-    )
+    private val wing = PaintedMesh(atlas, 0, 0, spacing = 32, source = IntRect(280, 236, 524, 500))
+    private val neck = PaintedMesh(atlas, 0, 0, spacing = 24, source = IntRect(340, 0, 490, 200))
+    private val rippleStroke = Stroke(width = 1.3f)
+    private val waterLight = Color(0xFFD9D6B6)
+    private val toeColor = Color(0xFF985F51)
+    private val footShadow = Color(0xFF483D36)
 
-    fun draw(scope: DrawScope, seconds: Double) {
-        for (bird in birds) bird.pose(seconds, eye, focal)
-        val nearer = if (birds[0].depth > birds[1].depth) 0 else 1
-        birds[1 - nearer].draw(scope)
-        birds[nearer].draw(scope)
-    }
-}
-
-private const val TAU = 2.0 * PI
-private val mantle = Color(0xFF394651)
-private val primaries = Color(0xFF353C44)
-private val wingLining = Color(0xFF776F64)
-private val bill = Color(0xFF302F2D)
-private val bodyPaint = Brush.verticalGradient(
-    0f to Color(0xFF52606A), .40f to mantle, .59f to Color(0xFF625C58),
-    .76f to Color(0xFFBEAA8C), 1f to Color(0xFF998168), startY = -2.9f, endY = 2.9f,
-)
-private val headPaint = Brush.verticalGradient(
-    0f to mantle, .54f to Color(0xFF303940), .76f to Color(0xFF98654B),
-    1f to Color(0xFF795847), startY = -2.3f, endY = 2.3f,
-)
-
-private class Swallow(
-    val center: Offset, val radius: Offset, val lapSeconds: Double, val phase: Double, val beatsPerSecond: Double,
-) {
-    private val path = Path()
-    var depth = 0f
-        private set
-    private var position = Offset.Zero
-    private var scale = 1f
-    private var forward = Offset.Zero
-    private var right = Offset.Zero
-    private var up = Offset.Zero
-    private var shoulderAngle = 0f
-    private var wristAngle = 0f
-    private var fold = 0f
-    private var tailSpread = 0f
-
-    fun pose(seconds: Double, eye: Offset, focal: Float) {
-        val turn = TAU * (seconds / lapSeconds + phase)
-        val across = cos(turn).toFloat()
-        val around = sin(turn).toFloat()
-        val climb = turn + phase
-        val swoop = 2.0 * turn - .7
-        val drift = .73 * seconds + phase * TAU
-        val x = center.x + radius.x * across
-        val y = center.y + (41.0 * sin(climb) + 17.0 * sin(swoop) + 9.0 * sin(drift)).toFloat()
-        depth = radius.y * around
-        scale = focal / (focal - depth)
-        position = eye + (Offset(x, y) - eye) * scale
-
-        // Derive pitch and yaw from the same curve as position, including the slow change in altitude.
-        val angularSpeed = (TAU / lapSeconds).toFloat()
-        val vx = -radius.x * around * angularSpeed
-        val vz = radius.y * across * angularSpeed
-        val lift = -(41.0 * cos(climb) + 34.0 * cos(swoop)).toFloat() * angularSpeed -
-            (9.0 * .73 * cos(drift)).toFloat()
-        val speed = hypot(vx, vz)
-        val headingX = vx / speed
-        val headingZ = vz / speed
-        val pitch = atan2(lift, speed)
-        val bank = (.20f + .46f * across * across) * if (lapSeconds > 0) 1f else -1f
-
-        // Local axes projected onto the fountain study. A wing pointing at the eye foreshortens naturally.
-        val depthAxis = (position - eye) / focal
-        fun project(x: Float, height: Float, z: Float) = Offset(x, -height) + depthAxis * z
-        forward = project(headingX * cos(pitch), sin(pitch), headingZ * cos(pitch))
-        val levelRight = project(-headingZ, 0f, headingX)
-        val levelUp = project(-headingX * sin(pitch), cos(pitch), -headingZ * sin(pitch))
-        right = levelRight * cos(bank) - levelUp * sin(bank)
-        up = levelUp * cos(bank) + levelRight * sin(bank)
-
-        // Short volleys of strokes last longer on a climb. On recovery the wrist folds and the tips trail.
-        val bout = sin(seconds * (2.9 + phase) + phase * TAU).toFloat() + 1.6f * sin(pitch)
-        val effort = smoothstep(-.30f, .52f, bout)
-        val beat = TAU * (seconds * beatsPerSecond + phase) + .27 * sin(drift)
-        shoulderAngle = .10f + effort * (.13f + .97f * sin(beat).toFloat())
-        val tipStroke = sin(beat - .78).toFloat()
-        wristAngle = .04f + effort * (.06f + .91f * tipStroke)
-        fold = effort * (.5f + .5f * cos(beat).toFloat())
-        tailSpread = 3.2f + 2.0f * across * across + .6f * fold
-        position += Offset(0f, .70f * scale * effort * tipStroke)
-    }
-
-    fun draw(scope: DrawScope) = scope.withTransform({
-        translate(position.x, position.y)
-        scale(scale, scale, Offset.Zero)
-    }) {
-        val nearWing = if (cross(forward, up) < 0f) 1f else -1f
-        drawWing(-nearWing)
-        drawTail()
-        // As the bird turns away the shoulders gradually hide the throat.
-        val face = smoothstep(-.85f, -.35f, cross(right, up))
-        if (face < 1f) drawHead()
-        drawPlumage(-forward * .7f, 8.8f, 2.9f, bodyPaint)
-        if (face > 0f) drawHead(face)
-        drawWing(nearWing)
-    }
-
-    private fun DrawScope.drawWing(side: Float) {
-        val outward = right * side
-        val arm = outward * cos(shoulderAngle) + up * sin(shoulderAngle)
-        val hand = outward * cos(wristAngle) + up * sin(wristAngle)
-        val root = forward * .9f + outward * 1.45f + up * .65f
-        val wrist = root + arm * 10.4f + forward * (2.9f - 3.4f * fold)
-        val tip = wrist + hand * (14.2f - 2.7f * fold) - forward * (6.6f + 5.1f * fold)
-        val elbow = root + arm * 5.3f - forward * 5.4f - up * .65f
-        val leading = root + forward * 2.7f
-        val knuckle = wrist + hand * 1.6f + up * .85f
-
-        path.rewind()
-        path.move(leading)
-        path.quad(wrist + forward * 2.4f + up * 1.25f, knuckle)
-        path.quad(wrist + (tip - wrist) * .63f + forward * 1.8f + up * .7f, tip)
-        path.quad(wrist + (tip - wrist) * .43f - forward * 3.1f - up * .45f, wrist - forward * 3.7f)
-        path.quad(elbow - forward * 1.5f, root - forward * 4.6f)
-        path.close()
-        drawPath(path, primaries)
-
-        // The coverts catch the light as the wing turns, leaving the pointed flight feathers dark.
-        path.rewind()
-        path.move(leading)
-        path.quad(wrist + forward * 1.9f + up * 1.1f, wrist + (tip - wrist) * .34f + up * .5f)
-        path.quad(wrist - forward * 1.9f, elbow)
-        path.quad(root - forward * 3.2f, leading)
-        path.close()
-        val upperSurface = smoothstep(-.48f, .48f, side * cross(forward, arm))
-        drawPath(path, lerp(wingLining, mantle, upperSurface))
-    }
-
-    private fun DrawScope.drawTail() {
-        val rump = forward * -5.5f + up * .4f
-        val tip = rump - forward * 12.6f + up * .95f
-        val fan = right * tailSpread
-        path.rewind()
-        path.move(rump + right * 1.6f)
-        path.quad(tip + forward * 4.4f + fan * .73f, tip + fan)
-        path.quad(tip + forward * 4.8f + fan * .36f - up * .8f, tip + forward * 5.8f - up * 1.15f)
-        path.quad(tip + forward * 4.8f - fan * .36f - up * .8f, tip - fan)
-        path.quad(tip + forward * 4.4f - fan * .73f, rump - right * 1.6f)
-        path.close()
-        drawPath(path, primaries)
-    }
-
-    private fun DrawScope.drawHead(alpha: Float = 1f) {
-        val head = forward * 6.2f + up * .8f
-        val beak = head + forward * 2.8f
-        path.rewind()
-        path.move(beak + up * .65f)
-        path.line(beak + right * .9f)
-        path.line(beak + forward * 2.4f - up * .18f)
-        path.line(beak - up * .55f)
-        path.line(beak - right * .9f)
-        path.close()
-        drawPath(path, bill, alpha)
-        drawPlumage(head, 3.2f, 2.3f, headPaint, alpha)
-    }
-
-    // Keep the chest round when seen head-on, with a tapered rump in profile.
-    private fun DrawScope.drawPlumage(center: Offset, length: Float, radius: Float, paint: Brush, alpha: Float = 1f) {
-        val reach = forward.getDistance()
-        val axis = if (reach > .0001f) forward / reach else Offset(1f, 0f)
-        val along = axis * sqrt(radius * radius + (length * length - radius * radius) * reach * reach)
-        val across = Offset(-axis.y, axis.x) * radius
-        val taper = .55f - .28f * reach
-        path.rewind()
-        path.move(along)
-        path.curve(along + across * .55f, across + along * .55f, across)
-        path.curve(across - along * .54f, -along + across * taper, -along)
-        path.curve(-along - across * taper, -across - along * .54f, -across)
-        path.curve(-across + along * .55f, along - across * .55f, along)
-        path.close()
-        translate(center.x, center.y) {
-            drawPath(path, paint, alpha)
+    fun draw(scope: DrawScope, seconds: Double) = with(scope) {
+        drawVisitor(seconds)
+        // The feet stay planted. The bill stays in the water for several throat pulses per drink.
+        val sip = (seconds % 8.7).toFloat()
+        val dip = smoothstep(1.7f, 2.45f, sip) * (1f - smoothstep(3.83f, 4.56f, sip))
+        val drinking = smoothstep(2.40f, 2.56f, sip) * (1f - smoothstep(3.8f, 4f, sip))
+        if (drinking > 0f) {
+            val t = ((sip - 2.4f) * 1.7f) % 1f
+            val radius = 3f + 12f * t
+            val contact = drinkPerch + Offset(63f, 2f)
+            drawOval(waterLight, contact - Offset(radius, radius * .22f), Size(radius * 2f, radius * .44f),
+                alpha = .65f * drinking * (1f - t), style = rippleStroke)
+        }
+        shadow(drinkPerch, 1f)
+        withTransform({ translate(drinkPerch.x, drinkPerch.y) }) {
+            drawProfile(dip = dip, nod = drinking * sin(sip * 12f) * 1.2f)
         }
     }
+
+    private fun DrawScope.drawVisitor(seconds: Double) {
+        // A leg begins at touchdown. The pigeon folds its wings, turns on the stone and pauses before leaving.
+        val cycle = (seconds + 1.9) % (2 * LEG_SECONDS)
+        val uphill = cycle < LEG_SECONDS
+        val time = (cycle % LEG_SECONDS).toFloat()
+        val from = if (uphill) lowerPerch else upperPerch
+        val to = if (uphill) upperPerch else lowerPerch
+        val t = ((time - TAKEOFF) / (LEG_SECONDS.toFloat() - TAKEOFF)).coerceIn(0f, 1f)
+        val along = smoothstep(0f, 1f, t)
+        val height = if (uphill) 230f else 203f
+        val arc = 4f * t * (1f - t)
+        val feet = lerp(from, to, along) - Offset(0f, height * arc)
+        val reach = smoothstep(0f, .20f, t) * (1f - smoothstep(.78f, 1f, t))
+        val open = 1f - smoothstep(.02f, .32f, time) + smoothstep(TAKEOFF - .20f, TAKEOFF + .12f, time)
+        val crouch = 4.2f * smoothstep(0f, .08f, time) * (1f - smoothstep(.08f, .33f, time)) +
+            5f * smoothstep(TAKEOFF - .43f, TAKEOFF - .15f, time) * (1f - smoothstep(TAKEOFF - .15f, TAKEOFF, time))
+        val turn = smoothstep(1.05f, 1.84f, time)
+        val facing = cos(PI * turn).toFloat() * if (uphill) 1f else -1f
+        val front = 1f - smoothstep(.12f, .80f, abs(facing))
+        val scale = if (uphill) 1f - .14f * along else .86f + .14f * along
+        val verticalSpeed = (to.y - from.y) * 6f * t * (1f - t) - height * (4f - 8f * t)
+        val pitch = atan2(verticalSpeed, abs(to.x - from.x) * 6f * t * (1f - t))
+            .coerceIn(-.35f, .29f) * (180f / PI.toFloat()) * reach - 11f * smoothstep(.64f, .88f, t) * (1f - t)
+
+        shadow(from, 1f - smoothstep(0f, .14f, t))
+        shadow(to, smoothstep(.86f, 1f, t))
+        withTransform({
+            translate(feet.x, feet.y)
+            scale(scale, scale, Offset.Zero)
+        }) {
+            if (front < 1f) withTransform({
+                scale((if (facing < 0f) -1f else 1f) * (.44f + .56f * abs(facing)), 1f, Offset.Zero)
+            }) {
+                drawProfile(open = open, air = reach, pitch = pitch, crouch = crouch, beat = seconds * 2.0 * PI * 4.1,
+                    alpha = 1f - front)
+            }
+            if (front > 0f) sprite(PigeonPart.Front, -26, -87, 52, 88, front)
+        }
+    }
+
+    private fun DrawScope.drawProfile(
+        dip: Float = 0f, nod: Float = 0f, open: Float = 0f, air: Float = 0f,
+        pitch: Float = 0f, crouch: Float = 0f, beat: Double = 0.0, alpha: Float = 1f,
+    ) {
+        // Feet are registered to the ledge. The hips settle on landing and the legs trail in flight.
+        for (x in legs) {
+            val ankle = Offset(x - air * 13f, -1.5f - air * 11f)
+            drawLine(toeColor, Offset(x + 2.5f, -17f + crouch), ankle, 2.5f, StrokeCap.Round, alpha = alpha)
+            drawLine(toeColor, ankle, ankle + Offset(8f - 7f * air, 1f + air * 2f), 1.9f, StrokeCap.Round, alpha = alpha)
+            drawLine(toeColor, ankle, ankle + Offset(-4.5f, 1.6f), 1.5f, StrokeCap.Round, alpha = alpha)
+        }
+        withTransform({
+            translate(0f, crouch)
+            rotate(pitch + 18f * dip, Offset(0f, -18f))
+        }) {
+            if (open > 0f) drawWing(open, beat, far = true, alpha = alpha)
+            withTransform({
+                translate(19f + 6f * dip + 9f * air, -41f + 8f * dip + nod + 4f * air)
+                rotate(92f * dip + 63f * air, Offset.Zero)
+            }) {
+                // Bend below the skull so the bill meets the water and the flying bird looks ahead.
+                val angle = (-35f * dip - 42f * air) * (PI.toFloat() / 180f)
+                val c = cos(angle)
+                val s = sin(angle)
+                neck.draw(this, alpha) { _, pixel ->
+                    val p = Offset(-18f + pixel.x * (38f / 150f), -48f + pixel.y * (52f / 200f))
+                    val joint = Offset(2f, -31f)
+                    val d = p - joint
+                    lerp(p, joint + Offset(c * d.x - s * d.y, s * d.x + c * d.y), 1f - smoothstep(-32f, -14f, p.y))
+                }
+            }
+            sprite(PigeonPart.Body, -72, -61, 108, 54, alpha)
+            if (open < 1f) withTransform({ rotate(18f, Offset(13f, -49f)) }) {
+                sprite(PigeonPart.Folded, -51, -59, 76, 53, alpha * (1f - open))
+            }
+            if (open > 0f) drawWing(open, beat, far = false, alpha = alpha)
+        }
+    }
+
+    private fun DrawScope.drawWing(open: Float, beat: Double, far: Boolean, alpha: Float) {
+        val stroke = sin(beat).toFloat()
+        val tipStroke = sin(beat - .74).toFloat()
+        val recovery = (.5f + .5f * cos(beat).toFloat())
+        val sweep = (if (far) -.06f else .43f) + .30f * recovery
+        val elevation = if (far) .20f else -.12f
+        // Span follows the feather shafts from shoulder to tip. The outer primaries lag the wrist on recovery.
+        wing.draw(this, alpha * open) { _, pixel ->
+            val x = (pixel.x - 219f) * .41f
+            val y = (pixel.y - 218f) * .41f
+            val span = -.61f * x - .79f * y
+            val chord = .79f * x - .61f * y
+            val outer = (span - 39f).coerceAtLeast(0f)
+            val folded = Offset(-.66f * span + .52f * chord, .20f * span + .28f * chord)
+            val spread = Offset(chord - span * sweep,
+                -span * elevation - .81f * ((span - outer) * stroke + outer * tipStroke) + .15f * chord)
+            Offset(12f, -47f) + lerp(folded, spread, open)
+        }
+    }
+
+    private fun DrawScope.shadow(feet: Offset, alpha: Float) {
+        if (alpha > 0f) drawOval(footShadow, feet - Offset(18f, 2.6f), Size(35f, 5f), alpha = .28f * alpha)
+    }
+
+    private fun DrawScope.sprite(part: PigeonPart, x: Int, y: Int, w: Int, h: Int, alpha: Float) {
+        drawImage(atlas, part.offset, part.size, IntOffset(x, y), IntSize(w, h),
+            alpha = alpha, filterQuality = FilterQuality.Medium)
+    }
 }
 
-private fun cross(a: Offset, b: Offset) = a.x * b.y - a.y * b.x
-private fun Path.move(p: Offset) = moveTo(p.x, p.y)
-private fun Path.line(p: Offset) = lineTo(p.x, p.y)
-private fun Path.quad(control: Offset, end: Offset) = quadraticTo(control.x, control.y, end.x, end.y)
-private fun Path.curve(a: Offset, b: Offset, end: Offset) = cubicTo(a.x, a.y, b.x, b.y, end.x, end.y)
+// Rigid pieces of the painted atlas. The neck and spread wing use meshes.
+private enum class PigeonPart(x: Int, y: Int, w: Int, h: Int) {
+    Body(0, 0, 334, 172), Front(500, 0, 142, 232), Folded(0, 236, 252, 188);
+    val offset = IntOffset(x, y)
+    val size = IntSize(w, h)
+}

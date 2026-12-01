@@ -150,7 +150,7 @@ internal const val COURTYARD_FOCAL = 1410f * PORTRAIT_SCALE
 internal class MusiciansPerformance(
     courtyard: ImageBitmap, private val audience: BalconyAudience,
     private val room: ImageBitmap, figures: ImageBitmap, pick: ImageBitmap, fret: ImageBitmap,
-    private val tambourine: TambourinePlayer, score: String,
+    private val tambourine: TambourinePlayer, score: String, private val fountain: CourtyardFountain,
 ) {
     private val pose = Duet(score)
     private val parts = listOf(
@@ -165,7 +165,6 @@ internal class MusiciansPerformance(
         // opaque under the moving figures and leave the repaired join visible.
         PaintingBackdrop(canvas, canvas.deflate(16f), Rect(65f, 235f, 666f, 975f), Offset(727f, 39f))
     }
-    private val fountain = CourtyardFountain()
     private val petals = CourtyardPetals()
     private val camera = PaintedRoomCamera(courtyard, gutter = 16)
     private val wall = PaintedPlane.study(courtyardEye.x, courtyardEye.y, COURTYARD_FOCAL)
