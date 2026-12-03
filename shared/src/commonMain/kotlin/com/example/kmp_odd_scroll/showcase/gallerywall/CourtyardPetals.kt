@@ -62,8 +62,9 @@ internal class CourtyardPetals(private val atlas: ImageBitmap) {
                 }
             }
 
-            val pose = toss.pose(time)
-            val heldAlpha = opacity * smoothstep(-TOSS_WINDUP.toFloat(), -.62f, time)
+            val pose = toss.petalPose(time)
+            // Replenish the basket during the approach, well before contact.
+            val heldAlpha = opacity * smoothstep(-TOSS_WINDUP.toFloat(), -2.15f, time)
             for (petal in throwing.petals) {
                 if (time < petal.slipTime) {
                     val slot = toss.handPoint(petal.handfulOffset, pose) + handShift

@@ -45,7 +45,7 @@ internal enum class BalconyGroup(
     val bounds = Rect(
         minOf(left * PORTRAIT_SCALE, point(0f, 0f).x), point(0f, 0f).y,
         maxOf((left + width) * PORTRAIT_SCALE, point(CELL.toFloat(), 0f).x), point(0f, CELL_HEIGHT.toFloat()).y,
-    ).inflate(26f) // Include the sweep of a raised hand at the edge of the view.
+    ).inflate(38f) // Include the extended hand beyond the edge of the atlas cell.
 }
 
 /** The atlas registers resting elbows to the stone cap; fingers and cuffs can hang over it. */
@@ -56,6 +56,10 @@ private class BalconyFigures(atlas: ImageBitmap, val group: BalconyGroup) {
     private val mesh = PaintedMesh(atlas, 0, 0, spacing = 12,
         source = IntRect(atlasX, atlasY, atlasX + CELL, atlasY + CELL_HEIGHT))
     private val listeners = group.faces.mapIndexed { i, face -> ListenerMotion(face, group.slot * 3 + i) }
+    private val reach = if (group == BalconyGroup.Rose) BasketReach(atlas) else null
+    private val basket = if (group == BalconyGroup.Blue) {
+        PaintedMesh(atlas, 12, 343, spacing = 12, source = IntRect(1347, 1027, 1451, 1100))
+    } else null
     private val arm = group.wave?.let { WavingArm(atlas, it) }
 
     private inner class Joint(pixel: Offset) {
@@ -91,10 +95,13 @@ private class BalconyFigures(atlas: ImageBitmap, val group: BalconyGroup) {
         val pose = toss?.pose(toss.timeFromRelease(elapsed))
         val idle = wake * (1f - .85f * (pose?.attention ?: 0f))
         for (listener in listeners) listener.update(elapsed, idle)
+        val handShift = lookShift * THROW_HAND_RELIEF
+        basket?.draw(scope) { _, p -> group.point(p.x, p.y) + handShift }
         mesh.draw(scope) { i, pixel ->
             val joint = joints[i]
             joint.position(pixel, pose) + lookShift * joint.relief
         }
+        if (pose != null) reach?.draw(scope, pose, handShift)
         if (arm != null && cuff != null) {
             val shift = cuff.shift()
             val parallax = lookShift * cuff.relief
