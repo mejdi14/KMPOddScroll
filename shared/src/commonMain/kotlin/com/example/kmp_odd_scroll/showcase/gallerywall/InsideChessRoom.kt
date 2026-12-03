@@ -14,6 +14,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -35,6 +36,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.example.kmp_odd_scroll.showcase.internal.smoothstep
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlin.math.abs
 
@@ -66,6 +68,8 @@ internal fun InsideChessRoom(
     val visit = rememberMusiciansVisit()
     var leaving by remember { mutableStateOf(false) }
     var atBoard by remember { mutableStateOf(false) }
+    var boyVisible by remember { mutableStateOf(false) }
+    var boyFrame by remember(position.whiteWon) { mutableIntStateOf(-1) }
     var boardVisible by remember { mutableStateOf(false) }
     var portraitVisible by remember { mutableStateOf(false) }
     val balconyDiscovered by remember(visit) { derivedStateOf { visit.audienceSeconds >= 0.0 } }
@@ -113,6 +117,16 @@ internal fun InsideChessRoom(
             else -> leaving = true
         }
     }
+    // Checkmate happens in the board close-up. Wait until the player can see the
+    // window, then hold the last pose until the puzzle resets.
+    LaunchedEffect(position.whiteWon) {
+        if (!position.whiteWon) return@LaunchedEffect
+        snapshotFlow { boyVisible }.first { it }
+        for (frame in 0 until BOY_WIN_FRAMES) {
+            delay(140)
+            boyFrame = frame
+        }
+    }
     LaunchedEffect(gaze) { gaze.follow() }
     LaunchedEffect(leaving) {
         val destination = if (leaving) 0f else 1f
@@ -143,7 +157,10 @@ internal fun InsideChessRoom(
                                 "and another flies between the rim and the upper bowl. Look up to see the balcony."
                         } else buildString {
                             append("Inside The Chess Players. ")
-                            if (position.whiteWon) append("Both girls look at you. The left girl scowls and the right girl smiles. ")
+                            if (position.whiteWon) {
+                                append("Both girls look at you. The left girl scowls and the right girl smiles. ")
+                                append("The boy outside the left window raises both hands to cheer. ")
+                            }
                             append("Look around, play chess or enter the music painting on the right wall.")
                         }
                         customActions = listOf(
@@ -193,7 +210,8 @@ internal fun InsideChessRoom(
                     val board = smoothstep(0f, 1f, boardFocus.value)
                     val portrait = smoothstep(0f, 1f, portraitFocus.value)
                     room.place(size, photo, walk, gaze.direction, board, portrait, musicEntry.photo)
-                    room.draw(this, picture, position, board, portrait, drawPieces)
+                    room.draw(this, picture, position, board, portrait, boyFrame, drawPieces)
+                    boyVisible = exploring && room.seesBoy(size)
                     boardVisible = room.seesBoard(size)
                     portraitVisible = room.seesMusic(size)
                 }

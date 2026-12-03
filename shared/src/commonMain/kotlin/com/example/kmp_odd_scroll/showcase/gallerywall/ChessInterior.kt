@@ -17,6 +17,7 @@ import androidx.compose.ui.graphics.Vertices
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import com.example.kmp_odd_scroll.showcase.internal.lerp
 import com.example.kmp_odd_scroll.showcase.internal.smoothstep
@@ -25,7 +26,16 @@ import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.pow
 
-internal class ChessRoomViews(val room: ImageBitmap, val musicians: ImageBitmap, val arm: ImageBitmap)
+internal class ChessRoomViews(
+    val room: ImageBitmap,
+    val musicians: ImageBitmap,
+    val arm: ImageBitmap,
+    val boyWin: ImageBitmap,
+)
+
+// Three stacked crops of CHESS_WINDOW in build_room_cubes.py, including the closed sash.
+internal const val BOY_WIN_FRAMES = 3
+private val boyOrigin = IntOffset(632, 400)
 
 // Panorama eye (2530, 558) minus the native Lavery crop origin (1600, 724).
 // This pinhole is shared with scripts/museum/build_room_cubes.py.
@@ -92,6 +102,10 @@ internal class ChessInterior(private val views: ChessRoomViews) {
     private val camera = PaintedRoomCamera(views.room)
     private val forward = PaintedPlane.study(photoEye.x, photoEye.y, FRONT_FOCAL)
     private val rightWall = PaintedPlane.study(0f, 0f, WALL_FOCAL, wallYaw)
+    private val window = PaintedPlane.study(900f, 620f, 1450f, (-40 * PI / 180).toFloat())
+    private val boySize = IntSize(views.boyWin.width, views.boyWin.height / BOY_WIN_FRAMES)
+    private val boyBounds = Rect(boyOrigin.x.toFloat(), boyOrigin.y.toFloat(),
+        (boyOrigin.x + boySize.width).toFloat(), (boyOrigin.y + boySize.height).toFloat())
     private val screenToPaint = Matrix()
     private val screenToWall = Matrix()
     // Let the repaired join show through, with room to feather into the native plate.
@@ -103,6 +117,7 @@ internal class ChessInterior(private val views: ChessRoomViews) {
         val pixel = screenToWall.map(point)
         return pixel in musicFrame && rightWall.inFront(pixel)
     }
+    fun seesBoy(size: Size) = window.visibleCenter(boyBounds, size)
     fun seesBoard(size: Size) = forward.visibleCenter(boardArea, size)
     fun seesMusic(size: Size): Boolean {
         if (!rightWall.visibleCenter(musicFrame, size)) return false
@@ -146,6 +161,7 @@ internal class ChessInterior(private val views: ChessRoomViews) {
         }
         forward.project(camera)
         rightWall.project(camera)
+        window.project(camera)
         screenToPaint.setFrom(forward.matrix)
         screenToPaint.invert()
         screenToWall.setFrom(rightWall.matrix)
@@ -154,9 +170,13 @@ internal class ChessInterior(private val views: ChessRoomViews) {
 
     fun draw(
         scope: DrawScope, picture: ScenePicture, position: ChessPosition, focus: Float, inspect: Float,
-        drawPieces: DrawScope.(ChessPiecePaint) -> Unit,
+        boyFrame: Int, drawPieces: DrawScope.(ChessPiecePaint) -> Unit,
     ) = with(scope) {
         camera.draw(this)
+        if (boyFrame >= 0 && window.visible(boyBounds, size)) withTransform({ transform(window.matrix) }) {
+            drawImage(views.boyWin, srcOffset = IntOffset(0, boyFrame * boySize.height),
+                srcSize = boySize, dstOffset = boyOrigin, dstSize = boySize, filterQuality = FilterQuality.Medium)
+        }
         if (inspect > 0f && rightWall.visible(musicFrame, size)) withTransform({ transform(rightWall.matrix) }) {
             paintAt(views.musicians, musicFrame, inspect)
         }
