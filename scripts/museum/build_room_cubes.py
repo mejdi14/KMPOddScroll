@@ -37,13 +37,13 @@ def blend(a, b, weight):
     return a + (b - a) * weight[..., None]
 
 
-def room_study(name, size, *, join=None, origin=None):
+def room_study(name, size, *, layers=()):
     with Image.open(STUDIES / name) as image:
         if image.size != size:
             raise ValueError(f"{name} must retain its registered {size} framing")
         painting = image.convert("RGB")
-    if join is not None:
-        with Image.open(STUDIES / join) as paint:
+    for layer, origin in layers:
+        with Image.open(STUDIES / layer) as paint:
             painting.paste(paint, origin, paint.getchannel("A"))
     return np.asarray(painting, dtype=np.float32)
 
@@ -251,8 +251,10 @@ class ChessParquet:
 
 class ChessRoom:
     def __init__(self):
-        self.art = room_study("chess-room-a-panorama.webp", (5120, 2048),
-                              join="chess-room-join.webp", origin=(1339, 487))
+        self.art = room_study("chess-room-a-panorama.webp", (5120, 2048), layers=(
+            ("chess-room-join.webp", (1339, 487)),
+            ("chess-window.webp", (1200, 0)),
+        ))
         with Image.open(STUDIES / "chess-wall-panels.webp") as study:
             wall = np.asarray(study.convert("RGB"), dtype=np.float32)
             self.wall_underpaint = np.asarray(study.filter(ImageFilter.GaussianBlur(10)), dtype=np.float32)
@@ -586,7 +588,7 @@ class Courtyard:
     def __init__(self, face_size=1024):
         self.pixel_step = 2 / face_size
         self.front = room_study("musicians-front-wide.webp", (5016, 3763),
-                                join="musicians-front-join.webp", origin=(1483, 1227))
+                                layers=(("musicians-front-join.webp", (1483, 1227)),))
         self.glaze = CourtyardGlaze()
         self.glaze.finish_front(self.front)
         # Clear the painted-in listeners with the registered empty arcade.
