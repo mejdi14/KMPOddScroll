@@ -18,18 +18,16 @@ internal const val THROW_HAND_RELIEF = .08f
 private const val RAIL_Y = 940f
 
 internal enum class BalconyGroup(
-    centerX: Int, private val width: Int, private val height: Int, val faces: List<PaintedFace>,
+    val slot: Int, centerX: Int, private val width: Int, private val height: Int, val faces: List<PaintedFace>,
     val wave: BalconyWave? = null,
 ) {
-    Family(484, 338, 422, listOf(PaintedFace(287, 173, 283, 201, 42), PaintedFace(333, 271, 333, 293, 32)), BalconyWave.Boy),
-    Rose(1755, 283, 391, listOf(PaintedFace(278, 262, 288, 298, 46))),
-    Friends(3770, 373, 497, listOf(PaintedFace(80, 192, 86, 219, 39), PaintedFace(199, 171, 205, 201, 43)), BalconyWave.Friend),
-    Gentleman(1035, 255, 367, listOf(PaintedFace(309, 243, 299, 290, 49))),
-    Blue(3100, 300, 397, listOf(PaintedFace(228, 216, 246, 257, 52))),
-    Trio(2470, 512, 605, listOf(PaintedFace(143, 257, 135, 283, 30), PaintedFace(208, 293, 211, 315, 30),
-        PaintedFace(317, 241, 331, 260, 33)), BalconyWave.Child),
-    Fan(1242, 233, 336, listOf(PaintedFace(379, 214, 362, 248, 43))),
-    Couple(4505, 375, 466, listOf(PaintedFace(88, 253, 102, 284, 43), PaintedFace(251, 247, 266, 273, 37)), BalconyWave.Woman);
+    Family(0, 484, 338, 422, listOf(PaintedFace(287, 173, 283, 201, 42), PaintedFace(333, 271, 333, 293, 32)), BalconyWave.Boy),
+    Rose(1, 1755, 283, 391, listOf(PaintedFace(278, 262, 288, 298, 46))),
+    Friends(2, 3770, 373, 497, listOf(PaintedFace(80, 192, 86, 219, 39), PaintedFace(199, 171, 205, 201, 43)), BalconyWave.Friend),
+    Gentleman(3, 1035, 255, 367, listOf(PaintedFace(309, 243, 299, 290, 49))),
+    Blue(4, 3100, 300, 397, listOf(PaintedFace(228, 216, 246, 257, 52))),
+    Fan(6, 1242, 233, 336, listOf(PaintedFace(379, 214, 362, 248, 43))),
+    Couple(7, 4505, 375, 466, listOf(PaintedFace(88, 253, 102, 284, 43), PaintedFace(251, 247, 266, 273, 37)), BalconyWave.Woman);
 
     private val left = centerX - width / 2f - 1314f
 
@@ -53,11 +51,11 @@ internal enum class BalconyGroup(
 /** The atlas registers resting elbows to the stone cap; fingers and cuffs can hang over it. */
 private class BalconyFigures(atlas: ImageBitmap, val group: BalconyGroup) {
     private val toss = BalconyToss.entries.firstOrNull { it.group == group }
-    private val atlasX = group.ordinal % 4 * CELL
-    private val atlasY = group.ordinal / 4 * CELL_HEIGHT
+    private val atlasX = group.slot % 4 * CELL
+    private val atlasY = group.slot / 4 * CELL_HEIGHT
     private val mesh = PaintedMesh(atlas, 0, 0, spacing = 12,
         source = IntRect(atlasX, atlasY, atlasX + CELL, atlasY + CELL_HEIGHT))
-    private val listeners = group.faces.mapIndexed { i, face -> ListenerMotion(face, group.ordinal * 3 + i) }
+    private val listeners = group.faces.mapIndexed { i, face -> ListenerMotion(face, group.slot * 3 + i) }
     private val arm = group.wave?.let { WavingArm(atlas, it) }
 
     private inner class Joint(pixel: Offset) {

@@ -1,4 +1,4 @@
-"""Pack the eight painted balcony listener groups into the courtyard atlas."""
+"""Pack the painted balcony listener groups into the courtyard atlas."""
 import argparse
 from pathlib import Path
 
@@ -19,7 +19,6 @@ WAVES = Path(__file__).with_name("balcony-waves.webp")
 WAVE_GROUPS = (
     (0, (0, 0, 586, 700), 567, 406),      # Family
     (2, (586, 0, 1173, 700), 565, 426),   # Friends
-    (5, (0, 700, 579, 1341), 1197, 426),  # Trio
     (7, (579, 700, 1173, 1341), 1198, 426),  # Couple
 )
 # Polygons in registered cell pixels. Each ends a few pixels inside the cuff.
@@ -31,10 +30,6 @@ FOREARMS = (
     (((319, 105), (414, 105), (414, 173), (397, 202), (394, 212), (397, 225),
       (397, 235), (386, 240), (375, 238), (362, 232), (353, 223), (349, 213),
       (347, 200), (331, 190), (318, 176)), 230),
-    (((229, 253), (282, 253), (282, 280), (277, 300), (269, 315), (272, 338),
-      (277, 355), (275, 369), (269, 381), (263, 387), (253, 383), (248, 373),
-      (244, 360), (246, 338), (244, 320), (236, 311), (232, 299),
-      (232, 290), (230, 286)), 376),
     (((355, 191), (420, 191), (421, 250), (400, 263), (396, 276), (404, 296),
       (410, 311), (413, 324), (408, 337), (398, 347), (391, 349), (383, 340),
       (380, 329), (380, 314), (379, 298), (377, 284), (373, 274), (370, 265),
@@ -130,6 +125,8 @@ def build(input_path, output_path, waves_path=WAVES):
     for row in range(ROWS):
         for column in range(COLUMNS):
             slot = row * COLUMNS + column
+            if slot == 5:  # Leave the central bay above the musicians open.
+                continue
             if slot in waves:
                 art, y = waves[slot]
             else:

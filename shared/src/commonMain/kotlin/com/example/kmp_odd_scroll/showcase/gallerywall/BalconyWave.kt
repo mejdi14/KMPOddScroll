@@ -16,7 +16,6 @@ internal enum class BalconyWave(
 ) {
     Boy(363, 225, 63, 144, Offset(401f, 356f), Offset(397f, 294f), 1.1, 1.05),
     Friend(319, 106, 92, 135, Offset(375f, 226f), Offset(367f, 207f), 2.6, .85),
-    Child(229, 256, 53, 132, Offset(261f, 372f), Offset(258f, 317f), .05, 1.21),
     Woman(353, 191, 67, 159, Offset(391f, 335f), Offset(386f, 274f), 4.2, .94);
 
     private val x = ordinal * 448 + 3
