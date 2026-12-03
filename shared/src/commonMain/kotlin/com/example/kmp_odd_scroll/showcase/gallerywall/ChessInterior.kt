@@ -94,13 +94,8 @@ internal class ChessInterior(private val views: ChessRoomViews) {
     private val rightWall = PaintedPlane.study(0f, 0f, WALL_FOCAL, wallYaw)
     private val screenToPaint = Matrix()
     private val screenToWall = Matrix()
-    // Reveal the painted window seat and settee as we enter the room.
-    // Finish the fade just above the left player's hair in the original plate.
-    private val backdrop = PaintingBackdrop(
-        photoBounds,
-        photoBounds.deflate(32f).copy(top = 198f),
-        photoBounds.deflate(96f).copy(top = 238f),
-    )
+    // Let the repaired join show through, with room to feather into the native plate.
+    private val backdrop = PaintingBackdrop(photoBounds, photoBounds.deflate(32f), photoBounds.deflate(96f))
     private var plateEdgeAlpha = 1f
     fun toPaint(point: Offset) = screenToPaint.map(point)
     val replyHand = ChessReplyHand(views.arm) { toPaint(Offset.Zero) }

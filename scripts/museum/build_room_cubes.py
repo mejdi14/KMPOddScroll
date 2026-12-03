@@ -14,6 +14,8 @@ STUDIES = Path(__file__).resolve().parent / "studies"
 DRAWABLES = Path(__file__).resolve().parents[2] / "shared/src/commonMain/composeResources/drawable"
 # Pinhole calibration of the 5120 × 2048 approved panorama, also used by ChessInterior.
 CHESS_PANORAMA = (0, 2345, 2530, 558)
+# The outer window crosses both the panorama boundary and the front/left cube seam.
+CHESS_WINDOW = (-40, 1450, 900, 620)
 CHESS_EYE_HEIGHT = .176
 CHESS_LEFT_WALL_OFFSET = .49
 CHESS_LEFT_WALL_SLOPE = .27
@@ -37,13 +39,13 @@ def blend(a, b, weight):
     return a + (b - a) * weight[..., None]
 
 
-def room_study(name, size, *, layers=()):
+def room_study(name, size, *, join=None, origin=None):
     with Image.open(STUDIES / name) as image:
         if image.size != size:
             raise ValueError(f"{name} must retain its registered {size} framing")
         painting = image.convert("RGB")
-    for layer, origin in layers:
-        with Image.open(STUDIES / layer) as paint:
+    if join is not None:
+        with Image.open(STUDIES / join) as paint:
             painting.paste(paint, origin, paint.getchannel("A"))
     return np.asarray(painting, dtype=np.float32)
 
@@ -251,10 +253,10 @@ class ChessParquet:
 
 class ChessRoom:
     def __init__(self):
-        self.art = room_study("chess-room-a-panorama.webp", (5120, 2048), layers=(
-            ("chess-room-join.webp", (1339, 487)),
-            ("chess-window.webp", (1200, 0)),
-        ))
+        self.art = room_study("chess-room-a-panorama.webp", (5120, 2048),
+                              join="chess-room-join.webp", origin=(1339, 487))
+        with Image.open(STUDIES / "chess-window.webp") as window:
+            self.window = np.asarray(window.convert("RGBA"), dtype=np.float32)
         with Image.open(STUDIES / "chess-wall-panels.webp") as study:
             wall = np.asarray(study.convert("RGB"), dtype=np.float32)
             self.wall_underpaint = np.asarray(study.filter(ImageFilter.GaussianBlur(10)), dtype=np.float32)
@@ -377,6 +379,14 @@ class ChessRoom:
         # Simply reflecting the image there would fold the cornice back on itself.
         side_slope = np.where(u < cx, .29, -.265)
         edge_u = u - np.minimum(v, 0) / side_slope
+        # Above the windows the top scanline contains curtain rings. Let the
+        # plaster show through instead of dragging those rings along the cornice.
+        above_window = (depth > 0) & (u >= 0) & (u < 1610) & (v < 0)
+        fade = 1 - smooth(1300, 1610, u[above_window])
+        extension[above_window] += fade * (
+            smooth(0, 12, -v[above_window]) - extension[above_window]
+        )
+        edge_u[above_window] += fade * (u[above_window] - edge_u[above_window])
         side_edge = seam & (depth > 0) & (v >= 0) & ((u < 0) | (u > width - 1))
         edge_v = np.where(side_edge, edge_row, np.maximum(v, 0))
         picture = sample(self.art, edge_u, edge_v)
@@ -391,7 +401,15 @@ class ChessRoom:
         picture[painted] += mask[:, None] * (
             (wall[painted] - picture[painted]) * mix[:, None] + .63 * (pigment[painted] - wash)
         )
-        return blend(picture, shell, extension)
+        room = blend(picture, shell, extension)
+        # Project the complete curtain rod and surrounding wall only after
+        # joining the panorama to the room, so both faces share the same paint.
+        wu, wv, wd = project(ray, CHESS_WINDOW)
+        h, w = self.window.shape[:2]
+        inside = (wd > 0) & (wu >= 0) & (wu < w) & (wv >= 0) & (wv < h)
+        patch = sample(self.window, wu[inside], wv[inside])
+        room[inside] = blend(room[inside], patch[:, :3], patch[:, 3] / 255)
+        return room
 
 
 class CourtyardFloor:
@@ -588,7 +606,7 @@ class Courtyard:
     def __init__(self, face_size=1024):
         self.pixel_step = 2 / face_size
         self.front = room_study("musicians-front-wide.webp", (5016, 3763),
-                                layers=(("musicians-front-join.webp", (1483, 1227)),))
+                                join="musicians-front-join.webp", origin=(1483, 1227))
         self.glaze = CourtyardGlaze()
         self.glaze.finish_front(self.front)
         # Clear the painted-in listeners with the registered empty arcade.
