@@ -22,10 +22,10 @@ internal enum class BalconyGroup(
     val wave: BalconyWave? = null,
 ) {
     Family(0, 484, 338, 422, listOf(PaintedFace(287, 173, 283, 201, 42), PaintedFace(333, 271, 333, 293, 32)), BalconyWave.Boy),
-    Rose(1, 1755, 283, 391, listOf(PaintedFace(278, 262, 288, 298, 46))),
+    Rose(1, 1755, 283, 391, listOf(PaintedFace(206, 146, 201, 174, 43))),
     Friends(2, 3770, 373, 497, listOf(PaintedFace(80, 192, 86, 219, 39), PaintedFace(199, 171, 205, 201, 43)), BalconyWave.Friend),
     Gentleman(3, 1035, 255, 367, listOf(PaintedFace(309, 243, 299, 290, 49))),
-    Blue(4, 3100, 300, 397, listOf(PaintedFace(228, 216, 246, 257, 52))),
+    Blue(4, 3100, 333, 436, listOf(PaintedFace(264, 187, 279, 211, 40))),
     Fan(6, 1242, 233, 336, listOf(PaintedFace(379, 214, 362, 248, 43))),
     Couple(7, 4505, 375, 466, listOf(PaintedFace(88, 253, 102, 284, 43), PaintedFace(251, 247, 266, 273, 37)), BalconyWave.Woman);
 

@@ -110,6 +110,23 @@ def split_forearm(cell, outline, overlap_row):
     return arm
 
 
+def flower_groups():
+    # The raised hand crosses the other woman's fingertips in x, but not in y.
+    with Image.open(Path(__file__).with_name("balcony-flowers.webp")) as image:
+        sheet = image.convert("RGBA")
+    rose = sheet.crop((0, 0, 960, 787))
+    rose.paste((0, 0, 0, 0), (840, 450, 960, 787))
+    blue = sheet.crop((870, 0, 1920, 787))
+    blue.paste((0, 0, 0, 0), (0, 0, 100, 450))
+    groups = {}
+    for slot, art in ((1, rose), (4, blue)):
+        art.putalpha(art.getchannel("A").point(lambda a: a if a > 16 else 0))
+        art = art.crop(art.getbbox())
+        art.thumbnail((CELL_SIZE - 2 * PADDING, LEDGE_ROW), Image.Resampling.LANCZOS)
+        groups[slot] = (art, LEDGE_ROW - art.height)
+    return groups
+
+
 def build(input_path, output_path, waves_path=WAVES):
     with Image.open(input_path) as image:
         source_cell = image.width // COLUMNS
@@ -119,6 +136,7 @@ def build(input_path, output_path, waves_path=WAVES):
         source = image.convert("RGBA")
 
     waves = wave_groups(waves_path)
+    flowers = flower_groups()
     bodies = Image.new("RGBA", (COLUMNS * CELL_SIZE, ROWS * CELL_HEIGHT))
     arms = []
     art_size = CELL_SIZE - 2 * PADDING
@@ -129,6 +147,8 @@ def build(input_path, output_path, waves_path=WAVES):
                 continue
             if slot in waves:
                 art, y = waves[slot]
+            elif slot in flowers:
+                art, y = flowers[slot]
             else:
                 left, top = column * source_cell, row * source_cell
                 art = source.crop((left, top, left + source_cell, top + source_cell))

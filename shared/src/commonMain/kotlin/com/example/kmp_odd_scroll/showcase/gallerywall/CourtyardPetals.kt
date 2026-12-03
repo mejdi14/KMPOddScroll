@@ -62,7 +62,7 @@ internal class CourtyardPetals(private val atlas: ImageBitmap) {
                 }
             }
 
-            val pose = if (time < throwing.petals.last().slipTime) toss.pose(time) else null
+            val pose = toss.pose(time)
             val heldAlpha = opacity * smoothstep(-TOSS_WINDUP.toFloat(), -.62f, time)
             for (petal in throwing.petals) {
                 if (time < petal.slipTime) {
@@ -71,7 +71,7 @@ internal class CourtyardPetals(private val atlas: ImageBitmap) {
                         scope.withTransform({
                             transform(gallery.matrix)
                             translate(slot.x, slot.y)
-                            rotate(petal.heldAngle + (pose?.handDegrees ?: 0f), Offset.Zero)
+                            rotate(petal.heldAngle + pose.handDegrees, Offset.Zero)
                             scale(5.8f, 4.4f, Offset.Zero)
                         }) { drawPetal(petal, face = 1f, alpha = heldAlpha) }
                     }
@@ -130,7 +130,9 @@ internal class CourtyardPetals(private val atlas: ImageBitmap) {
     private fun makeThrow(toss: BalconyToss, seed: Int): Throw {
         val random = Random(seed)
         val petals = List(9) { index ->
-            val slipTime = -.05f + index * .016f + random.nextFloat() * .012f
+            val sprinkle = toss == BalconyToss.Blue
+            val spacing = if (sprinkle) .044f else .019f
+            val slipTime = -.065f + index * spacing + random.nextFloat() * .016f
             val column = index % 3 - 1
             val row = index / 3
             val slot = Offset(toss.direction * (column * 8f - row * 2f), -2f - row * 4f)
@@ -139,13 +141,16 @@ internal class CourtyardPetals(private val atlas: ImageBitmap) {
             val sampleStep = .002f
             val releaseVelocity = (toss.handPoint(slot, toss.pose(slipTime + sampleStep)) -
                 toss.handPoint(slot, toss.pose(slipTime - sampleStep))) / (2f * sampleStep)
+            val fan = random.nextFloat()
+            val impulse = if (sprinkle) Offset(-12f - 52f * fan, 16f) else
+                Offset(42f + 135f * fan, -35f - random.nextFloat() * 105f)
             Petal(
                 slipTime = slipTime,
                 handfulOffset = slot,
                 heldAngle = heldAngle,
-                releaseAngle = heldAngle + (releasePose?.handDegrees ?: 0f),
+                releaseAngle = heldAngle + releasePose.handDegrees,
                 origin = toss.handPoint(slot, releasePose),
-                releaseVelocity = releaseVelocity,
+                releaseVelocity = releaseVelocity + impulse,
                 fallTime = 7.2f + random.nextFloat() * 1.35f,
                 landing = Offset(
                     x = 265f + index * 28f + random.nextFloat() * 18f,
