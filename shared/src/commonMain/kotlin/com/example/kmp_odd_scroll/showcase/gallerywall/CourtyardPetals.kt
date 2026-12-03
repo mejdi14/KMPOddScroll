@@ -1,11 +1,12 @@
 package com.example.kmp_odd_scroll.showcase.gallerywall
 
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import com.example.kmp_odd_scroll.showcase.internal.lerp
 import com.example.kmp_odd_scroll.showcase.internal.smoothstep
 import kotlin.math.abs
@@ -14,7 +15,7 @@ import kotlin.math.exp
 import kotlin.math.sin
 import kotlin.random.Random
 
-internal class CourtyardPetals {
+internal class CourtyardPetals(private val atlas: ImageBitmap) {
     private data class Petal(
         val slipTime: Float,
         val handfulOffset: Offset,
@@ -28,59 +29,22 @@ internal class CourtyardPetals {
         val phase: Float,
         val flutter: Float,
         val drift: Float,
-        val paint: PetalPaint,
+        val sprite: IntOffset,
     )
-
-    private class PetalPaint(shadow: Color, body: Color, light: Color) {
-        val front = Brush.linearGradient(
-            0f to shadow, .45f to body, .78f to light, 1f to body,
-            start = Offset(-.38f, .26f), end = Offset(.42f, -.30f),
-        )
-        val back = Brush.linearGradient(
-            0f to body, .55f to shadow, 1f to body,
-            start = Offset(-.38f, .26f), end = Offset(.42f, -.30f),
-        )
-        val dryStroke = light
-    }
 
     private class Throw(val toss: BalconyToss, val petals: List<Petal>) {
         val lastArrival = petals.maxOf { it.slipTime + it.fallTime }
     }
 
-    // Rose and ochre tones from the sleeve, carpet motifs and petals on the painted floor.
-    private val paints = listOf(
-        PetalPaint(Color(0xFF6D3227), Color(0xFFA95746), Color(0xFFCD9273)),
-        PetalPaint(Color(0xFF773A31), Color(0xFFB5705D), Color(0xFFD6A187)),
-        PetalPaint(Color(0xFF844932), Color(0xFFC28366), Color(0xFFDDB291)),
-    )
+    // Three shades down the sheet, three silhouettes across. Cycle shades first.
+    private val cell = atlas.width / 3
+    private val cellSize = IntSize(cell, cell)
+    private val topLeft = IntOffset(-cell / 2, -cell / 2)
 
     private val throws = listOf(
         makeThrow(BalconyToss.Rose, seed = 427),
         makeThrow(BalconyToss.Blue, seed = 631),
     )
-
-    private val silhouette = Path().apply {
-        moveTo(-.48f, .29f)
-        cubicTo(-.49f, .14f, -.38f, -.02f, -.29f, -.16f)
-        cubicTo(-.14f, -.35f, .04f, -.40f, .18f, -.34f)
-        cubicTo(.23f, -.41f, .38f, -.37f, .44f, -.31f)
-        cubicTo(.56f, -.22f, .42f, -.01f, .31f, .07f)
-        cubicTo(.17f, .18f, .06f, .22f, -.08f, .24f)
-        cubicTo(-.24f, .25f, -.39f, .32f, -.48f, .29f)
-        close()
-    }
-
-    private val dryStroke = Path().apply {
-        moveTo(-.21f, .06f)
-        cubicTo(-.08f, -.10f, .17f, -.28f, .37f, -.25f)
-        cubicTo(.24f, -.22f, .17f, -.13f, .07f, -.11f)
-        cubicTo(-.02f, -.06f, -.12f, .02f, -.21f, .06f)
-        close()
-        moveTo(.04f, -.04f)
-        quadraticTo(.12f, -.10f, .20f, -.12f)
-        quadraticTo(.16f, -.07f, .04f, -.04f)
-        close()
-    }
 
     /** Elapsed seconds are relative to the first look up at the balcony. */
     fun draw(scope: DrawScope, gallery: PaintedPlane, elapsed: Double, opacity: Float, handShift: Offset) {
@@ -109,7 +73,7 @@ internal class CourtyardPetals {
                             translate(slot.x, slot.y)
                             rotate(petal.heldAngle + (pose?.handDegrees ?: 0f), Offset.Zero)
                             scale(5.8f, 4.4f, Offset.Zero)
-                        }) { drawPetal(petal.paint, face = 1f, alpha = heldAlpha) }
+                        }) { drawPetal(petal, face = 1f, alpha = heldAlpha) }
                     }
                 } else {
                     drawReleasedPetal(scope, gallery, petal, time - petal.slipTime, opacity, handShift)
@@ -152,12 +116,15 @@ internal class CourtyardPetals {
             translate(x, y)
             rotate(angle, Offset.Zero)
             scale(scale, scale * lerp(thickness, .26f, settle), Offset.Zero)
-        }) { drawPetal(petal.paint, face, alpha) }
+        }) { drawPetal(petal, face, alpha) }
     }
 
-    private fun DrawScope.drawPetal(paint: PetalPaint, face: Float, alpha: Float) {
-        drawPath(silhouette, if (face >= 0f) paint.front else paint.back, alpha)
-        if (face > 0f) drawPath(dryStroke, paint.dryStroke, alpha * face * .35f)
+    private fun DrawScope.drawPetal(petal: Petal, face: Float, alpha: Float) {
+        // Flip the painted lip as the petal turns edge-on.
+        val scale = 1f / cell
+        withTransform({ scale(scale, if (face < 0f) -scale else scale, Offset.Zero) }) {
+            drawImage(atlas, petal.sprite, cellSize, topLeft, cellSize, alpha = alpha, filterQuality = FilterQuality.Medium)
+        }
     }
 
     private fun makeThrow(toss: BalconyToss, seed: Int): Throw {
@@ -188,7 +155,7 @@ internal class CourtyardPetals {
                 phase = random.nextFloat() * 6.28f,
                 flutter = 4.4f + random.nextFloat() * 3.2f,
                 drift = 12f + random.nextFloat() * 27f,
-                paint = paints[index % paints.size],
+                sprite = IntOffset(index / 3 % 3 * cell, index % 3 * cell),
             )
         }
         return Throw(toss, petals)
