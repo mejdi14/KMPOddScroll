@@ -284,6 +284,15 @@ class ChessRoom:
         ], axis=1)
         self.ceiling = self.art[3:71, 2100:3440]
         self.cornice = self.art[89:117, 2210:2680]
+        # Built-in image generation, using art/museum_chess_room_right.webp
+        # and chess-room-a-panorama.webp as references. Prompt summary:
+        # repaint the isolated limestone hearth, clock, flowers, books and
+        # brass tools in the panorama’s loose oils, lit from upper left,
+        # with a small fire and transparent surroundings.
+        with Image.open(STUDIES / "chess-fireplace.webp") as hearth:
+            self.hearth = np.asarray(hearth.convert("RGBA"), dtype=np.float32)
+            self.shadow = np.asarray(hearth.getchannel("A").filter(ImageFilter.GaussianBlur(28)),
+                                     dtype=np.float32)[..., None] / 255
         self.parquet = ChessParquet()
         # Exposed plaster on the window pier, back wall and portrait wall of
         # the registered panorama. Reserve the cornice, furniture and frames.
@@ -416,6 +425,7 @@ class ChessRoom:
             (wall[painted] - picture[painted]) * mix[:, None] + .63 * (pigment[painted] - wash)
         )
         room = blend(picture, shell, extension)
+        self.furnish_right_wall(ray, room, wall)
         # Project the complete curtain rod and surrounding wall only after
         # joining the panorama to the room, so both faces share the same paint.
         wu, wv, wd = project(ray, CHESS_WINDOW)
@@ -424,6 +434,46 @@ class ChessRoom:
         patch = sample(self.window, wu[inside], wv[inside])
         room[inside] = blend(room[inside], patch[:, :3], patch[:, 3] / 255)
         return room
+
+    def furnish_right_wall(self, ray, room, wall):
+        # Work in the same right-facing 1000 px pinhole as ChessInterior.
+        # Replace the old frame with continuous plaster, leaving the rail intact.
+        x, y, z = ray
+        scale = 1000 / np.maximum(x, .001)
+        u, v = -z * scale, -y * scale
+
+        def feather(left, top, right, bottom, margin):
+            gap = np.minimum.reduce((u - left, right - u, v - top, bottom - v))
+            return (x > 0) * smooth(-margin, 0, gap)
+
+        erase = ((x > 0) * smooth(-1640, -1337, u) * (1 - smooth(-1040, -900, u))
+                 * smooth(-310, -233, v) * (1 - smooth(136, 148, v)))
+        old = erase > 0
+        room[old] = blend(room[old], wall[old], erase[old])
+
+        # Resample the original gilt frame and its painted shadow directly,
+        # translating the inner opening by 1050 px without warping the room.
+        opacity = feather(-286, -232, -33, 113, 26)
+        frame = opacity > 0
+        _, focal, cx, cy = CHESS_PANORAMA
+        factor = focal / (1050 - u[frame])
+        portrait = sample(self.art, cx + 1000 * factor, cy + v[frame] * factor)
+        room[frame] = blend(room[frame], portrait, opacity[frame])
+
+        # Seat the projecting slab just below the wall/floor join. Soft shadows
+        # fall to the right, away from the windows, and under the hearth lip.
+        h, w = self.hearth.shape[:2]
+        area = (x > 0) & (abs(u + 755) < 480) & (abs(v - 245) < 440)
+        a = (u[area] + 755) / 680 + .5
+        b = (v[area] - 245) / 680 + .5
+        shadow = sample(self.shadow, (a - .034) * w, (b - .023) * h)[:, 0]
+        contact = np.exp(-((b - .957) / .012) ** 2) * (1 - smooth(.46, .51, abs(a - .5)))
+        base = room[area] * (1 - .26 * shadow - .43 * contact)[:, None]
+        glow = np.exp(-((a - .48) / .26) ** 2 - ((b - .96) / .105) ** 2)
+        base += glow[:, None] * (18, 7, 1)
+        paint = sample(self.hearth, a * w, b * h)
+        pigment = paint[:, :3] * (.81, .81, .79) + (10, 9, 7)
+        room[area] = blend(base, pigment, paint[:, 3] / 255)
 
 
 class CourtyardFloor:

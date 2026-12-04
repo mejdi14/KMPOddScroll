@@ -51,7 +51,7 @@ internal fun focusedBoardWidth(width: Float, height: Float): Float =
 // The gilt frame's inner corners projected onto the right-facing wall study.
 private const val WALL_FOCAL = 1000f
 private val wallYaw = (PI / 2).toFloat()
-private val musicFrame = Rect(-1312.4f, -212.75f, -1103.0f, 92.6f)
+private val musicFrame = Rect(-262.4f, -212.75f, -53.0f, 92.6f)
 internal val musicYaw = atan2(WALL_FOCAL, -musicFrame.center.x)
 
 internal fun DrawScope.paintAt(image: ImageBitmap, bounds: Rect, alpha: Float = 1f) {
@@ -139,7 +139,7 @@ internal class ChessInterior(private val views: ChessRoomViews) {
         val roomFocal = maxOf(.48f * size.width, minOf(1.13f * size.height, 1.52f * size.width))
         // Frame the players straight ahead, then lift the sightline to the wall
         // as the visitor turns so a horizontal drag reveals the whole portrait.
-        val facePlayers = 1f - smoothstep(.08f, musicYaw, abs(gaze.x))
+        val facePlayers = 1f - smoothstep(.08f, .79f, abs(gaze.x))
         val roomCenter = size.center + (photoEye - forwardView) * (roomFocal / FRONT_FOCAL * facePlayers)
         val center = lerpPoint(entryCenter, roomCenter, walk)
         val focal = lerp(FRONT_FOCAL * entryScale, roomFocal, walk)

@@ -61,7 +61,7 @@ internal fun InsideChessRoom(
     returnToStudio: () -> Unit,
 ) {
     val room = remember(views) { ChessInterior(views) }
-    val gaze = remember { RoomGaze(0f, .84f, -.55f, .60f) }
+    val gaze = remember { RoomGaze(0f, 1.05f, -.55f, .60f, maxYaw = musicYaw + .16f) }
     val boardFocus = remember { Animatable(0f) }
     val portraitFocus = remember { Animatable(0f) }
     val courtyardTravel = remember { Animatable(0f) }

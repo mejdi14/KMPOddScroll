@@ -21,13 +21,19 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 /** A drag turns by the angle it subtends at the eye, with the studio's damped follow. */
-internal class RoomGaze(val forwardPitch: Float, val yawLimit: Float, val minPitch: Float, val maxPitch: Float) {
+internal class RoomGaze(
+    val forwardPitch: Float,
+    val yawLimit: Float,
+    val minPitch: Float,
+    val maxPitch: Float,
+    private val maxYaw: Float = yawLimit,
+) {
     var direction by mutableStateOf(Offset(0f, forwardPitch))
         private set
     private var target by mutableStateOf(direction)
 
     fun aim(yaw: Float, pitch: Float) {
-        target = Offset(yaw.coerceIn(-yawLimit, yawLimit), pitch.coerceIn(minPitch, maxPitch))
+        target = Offset(yaw.coerceIn(-yawLimit, maxYaw), pitch.coerceIn(minPitch, maxPitch))
     }
 
     fun drag(delta: Offset, focal: Float) {
