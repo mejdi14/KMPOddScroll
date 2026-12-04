@@ -604,6 +604,42 @@ class CourtyardFountain(CourtyardFurnishing):
                        foot_row * (height - 1) + focal * floor_y / distance)
 
 
+def furnishing_shadow(image, baseline, scale):
+    """Soft cast shadow on the wall and a narrow contact shadow under each foot."""
+    alpha = image.getchannel("A")
+    cast = Image.new("L", image.size)
+    cast.paste(alpha, (round(.018 * scale), round(.018 * scale)))
+    shadow = np.asarray(cast.filter(ImageFilter.GaussianBlur(.014 * scale)), np.float32) / 255
+    feet = np.asarray(alpha, np.float32)[baseline - round(.04 * scale):baseline]
+    contact = Image.fromarray(feet.max(axis=0).astype(np.uint8)[None, :])
+    spread = np.asarray(contact.filter(ImageFilter.GaussianBlur(.025 * scale)), np.float32) / 255
+    y = (np.arange(image.height, dtype=np.float32)[:, None] - baseline) / scale
+    shadow *= .78 * (1 - smooth(0, .025, y))
+    shadow += spread * np.exp(-(y / .009) ** 2)
+    return np.minimum(shadow, 1)
+
+
+def build_tulips(output):
+    # Keep the fine ceramic patterns at portrait resolution. Pack shadows with
+    # the flowers so they stay registered across the front/right cube seam.
+    with Image.open(STUDIES / "musicians-tulips.webp") as source:
+        pots = source.convert("RGBA")
+    left, _, right, bottom = pots.getchannel("A").point(lambda a: 255 if a >= 128 else 0).getbbox()
+    # MusiciansPerformance anchors the horizontal centre and a baseline
+    # 128 pixels above the bottom to the stone ledge.
+    layer = Image.new("RGBA", (1640, 1280))
+    baseline = layer.height - 128
+    layer.paste(pots, ((layer.width - left - right) // 2, baseline - bottom))
+    shadow = furnishing_shadow(layer, baseline, COURTYARD[1] / .78)
+    # The stone lip is narrow. Keep the shadow against the pot bases
+    # instead of letting it spill down the carved face of the plinth.
+    rows = np.arange(layer.height)[:, None] - baseline
+    shadow *= 1 - smooth(0, 11, rows)
+    backing = Image.new("RGBA", layer.size, (43, 29, 18))
+    backing.putalpha(Image.fromarray(np.uint8(np.rint(132 * shadow))))
+    Image.alpha_composite(backing, layer).save(output, quality=97, method=6)
+
+
 class WallFurnishing(CourtyardFurnishing):
     """Project an elevation parallel to its wall, even across cube face boundaries."""
 
@@ -623,20 +659,9 @@ class WallFurnishing(CourtyardFurnishing):
         self.camera = (yaw, scale * depth, pad + (left + right) / 2 - scale * across,
                        pad + bottom + scale * floor_y)
 
-        # Let the original tiles show through the lattice. Cast a soft shadow
-        # onto them and a narrower one under the pots, posts and bench feet.
-        alpha = image.getchannel("A")
-        cast = Image.new("L", image.size)
-        cast.paste(alpha, (round(.018 * scale), round(.018 * scale)))
-        shadow = np.asarray(cast.filter(ImageFilter.GaussianBlur(.014 * scale)), np.float32) / 255
-        feet = np.asarray(alpha, np.float32)[pad + bottom - round(.04 * scale):pad + bottom]
-        contact = Image.fromarray(feet.max(axis=0).astype(np.uint8)[None, :])
-        spread = np.asarray(contact.filter(ImageFilter.GaussianBlur(.025 * scale)), np.float32) / 255
-        y = (np.arange(image.height, dtype=np.float32)[:, None] - pad - bottom) / scale
-        shadow *= .78 * (1 - smooth(0, .025, y))
-        shadow += spread * np.exp(-(y / .009) ** 2)
+        shadow = furnishing_shadow(image, pad + bottom, scale)
         paint = np.asarray(image.convert("RGBa"), np.float32)
-        shadow = np.minimum(shadow, 1) * (1 - paint[..., 3] / 255)
+        shadow = shadow * (1 - paint[..., 3] / 255)
         self.paint = np.dstack((paint, shadow))
 
 
@@ -687,13 +712,6 @@ class Courtyard:
             "musicians-fountain.webp", x=fountain_x, z=fountain_z, width=fountain_width, foot_row=.93,
         )
 
-        # Front elevation ends at x=4875. Keep the roses beyond the animated
-        # portrait (ends at 2830) and stop before the corner. On the return,
-        # screen-right is -Z and the original pierced window is near the rear.
-        self.roses = WallFurnishing(
-            "musicians-rose-trellis.webp", yaw=0, depth=.96,
-            across=(3730 - cx) / focal, height=1.02, face_size=face_size,
-        )
         self.garden = WallFurnishing(
             "musicians-garden-bench.webp", yaw=90, depth=self.right_x - .11,
             across=-.12, height=.94, face_size=face_size,
@@ -855,7 +873,6 @@ class Courtyard:
         color[floor] = self.floor(px[floor], pz[floor], left_u, right_u,
                                   self.back_column(px[floor]), self.pixel_step)
         color[sky] = daylight_sky(x[sky], y[sky], z[sky])
-        self.roses.draw(ray, color)
         self.garden.draw(ray, color)
         self.fountain.draw(ray, color)
         return color
@@ -889,6 +906,7 @@ def main():
     if args.scene in ("chess", "both"):
         build(ChessRoom(), args.output / "museum_chess_room_cube.webp", args.size)
     if args.scene in ("courtyard", "both"):
+        build_tulips(args.output / "musicians_tulips.webp")
         build(Courtyard(args.size), args.output / "musicians_courtyard_cube.webp", args.size, gutter=16)
 
 

@@ -151,7 +151,7 @@ internal class MusiciansPerformance(
     courtyard: ImageBitmap, private val audience: BalconyAudience,
     private val room: ImageBitmap, figures: ImageBitmap, pick: ImageBitmap, fret: ImageBitmap,
     private val tambourine: TambourinePlayer, score: String, private val fountain: CourtyardFountain,
-    private val petals: CourtyardPetals,
+    private val petals: CourtyardPetals, private val tulips: ImageBitmap,
 ) {
     private val pose = Duet(score)
     private val parts = listOf(
@@ -169,6 +169,14 @@ internal class MusiciansPerformance(
     private val camera = PaintedRoomCamera(courtyard, gutter = 16)
     private val wall = PaintedPlane.study(courtyardEye.x, courtyardEye.y, COURTYARD_FOCAL)
     private val portrait = Rect(portraitInCourtyard, Size(musiciansCanvas.width * PORTRAIT_SCALE, musiciansCanvas.height * PORTRAIT_SCALE))
+    // The wide elevation's ledge at (3440, 2970) is (2126, 2970) in this study.
+    // build_tulips centres the pots and leaves 128 px below their feet for shadow.
+    private val tulipScale = .78f * PORTRAIT_SCALE
+    private val tulipBounds = Rect(
+        Offset(2126f, 2970f) * PORTRAIT_SCALE -
+            Offset(tulips.width / 2f, tulips.height - 128f) * tulipScale,
+        Size(tulips.width * tulipScale, tulips.height * tulipScale),
+    )
     val focal get() = camera.focal
 
     fun draw(
@@ -191,6 +199,13 @@ internal class MusiciansPerformance(
         // the fixed rail as the visitor turns. Held petals follow the same hand.
         val lookShift = Offset(-camera.sinYaw * camera.cosPitch, camera.sinPitch) * (COURTYARD_FOCAL * .045f * walk)
         audience.draw(this, wall, audienceSeconds.coerceAtLeast(0.0), lookShift)
+        if (wall.visible(tulipBounds, size)) withTransform({
+            transform(wall.matrix)
+            translate(tulipBounds.left, tulipBounds.top)
+            scale(tulipScale, tulipScale, Offset.Zero)
+        }) {
+            drawImage(tulips)
+        }
         if (wall.visible(portrait, size)) withTransform({
             transform(wall.matrix)
             translate(portraitInCourtyard.x, portraitInCourtyard.y)
