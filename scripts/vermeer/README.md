@@ -68,6 +68,20 @@ The built-in ImageGen tool supplied the following paint studies. Each WebP carri
 
 The courtyard walls also carry the green hexagonal tiles painted above the tanbur. The vine beside the players marks the transition to the cobalt floral wall in the rear arcade. Seven individual painted bays supply its columns, corbels and lattice. [Original tilework](../../shared/src/commonMain/composeResources/drawable/musicians_portrait.webp)
 
+#### The courtyard garden
+
+The built-in ImageGen tool supplied two transparent studies from the courtyard
+concept paintings. The [rose trellis](../museum/studies/musicians-rose-trellis.webp)
+stands parallel to the front wall, beyond the animated portrait. The
+[marble bench, tulips and orange tree](../museum/studies/musicians-garden-bench.webp)
+turn 90° onto the right wall and leave the stone window open. The room builder
+projects both studies across the cube faces and adds their shadows before export.
+Rebuild just this room with `python3 scripts/museum/build_room_cubes.py --scene courtyard`.
+
+> Repaint ONLY the wooden garden trellis with climbing pink roses and its three terracotta pots from beside the musicians. Rectangular dark walnut diamond lattice screen, two slender tall posts topped by turned finials, richly painted leafy climbing damask roses arching asymmetrically up left and across top, trailing down right, many separate clearly transparent diamond gaps especially through middle and lower right, small white flowers by the pots. Entire trellis seen perfectly straight on in elevation, horizontal top and bottom, parallel vertical posts equal height, overall width 1.15 times height. Pots and posts stand on same baseline. No other objects. Match reference's finely brushed historical Ottoman oil painting, warm sunlight from upper left, natural subdued colors and realistic proportions. Isolated artwork on true transparent alpha including all open gaps. No walls, tiles, people, floor, rug, backdrop, text or cast shadow. Full uncropped silhouette with small transparent margin on every side. No perspective tilt or panorama distortion.
+
+> Extract and faithfully repaint ONLY the garden furniture and plants on the RIGHT wall of this reference as one isolated transparent painted prop group. Straight-on front elevation, landscape aspect 3:2. LEFT a long low white Marmara marble garden bench with a thick pale ivory rectangular slab seat, two stout matching carved stone legs with delicate Ottoman relief, open fully transparent gap underneath. See a little of the seat top. Immediately to its RIGHT one small terracotta pot filled with vibrant red tulips and upright green leaves. Further RIGHT a beautiful tall living orange tree with slender branching trunk in a large weathered terracotta urn, airy broad crown of individually painted olive green leaves, many bright ripe oranges and delicate white blossoms. Exactly the same proportions as reference: tree including pot is five times bench height, bench length is 78% of tree height, canopy width 76% of tree height. Canopy extends slightly left above the bench end. All three bases aligned on same horizontal ground line, fully visible. Match the reference's finely brushed 19th century Ottoman academic oil painting and warm sun from upper left. No other objects. True transparent background including gaps between leaves, under bench and around all edges. No tiles, walls, floor, trellis, musicians, grass, backdrop, text or cast shadows. Complete uncropped silhouettes with a small clear margin.
+
 #### Furnishings beneath the musicians’ balcony
 
 Both studies used the original duet for the handling of paint and the courtyard for its scale and daylight. The cubemap places the fountain out on the open paving to the musicians’ left. The daybed is an unused study. [Fountain study](../museum/studies/musicians-fountain.webp) · [Daybed study](../museum/studies/musicians-daybed.webp)

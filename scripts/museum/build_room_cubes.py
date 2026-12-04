@@ -7,7 +7,7 @@ import argparse
 from pathlib import Path
 
 import numpy as np
-from PIL import Image, ImageDraw, ImageFilter
+from PIL import Image, ImageDraw, ImageFilter, ImageOps
 
 
 STUDIES = Path(__file__).resolve().parent / "studies"
@@ -571,6 +571,16 @@ class CourtyardFloor:
 
 
 class CourtyardFurnishing:
+    def draw(self, ray, color):
+        u, v, depth = project(ray, self.camera)
+        height, width = self.paint.shape[:2]
+        hit = (depth > 0) & (u >= 0) & (u < width) & (v >= 0) & (v < height)
+        paint = sample(self.paint, u[hit], v[hit])
+        shade = 1 - paint[:, 3:4] / 255 - paint[:, 4:] * (.38, .45, .52)
+        color[hit] = paint[:, :3] + color[hit] * shade
+
+
+class CourtyardFountain(CourtyardFurnishing):
     def __init__(self, study, x, z, width, foot_row):
         with Image.open(STUDIES / study) as image:
             # Interpolate premultiplied paint so the thin streams keep clean edges.
@@ -593,13 +603,41 @@ class CourtyardFurnishing:
         self.camera = (np.degrees(np.arctan2(x, z)), focal, (pixels - 1) / 2,
                        foot_row * (height - 1) + focal * floor_y / distance)
 
-    def draw(self, ray, color):
-        u, v, depth = project(ray, self.camera)
-        height, width = self.paint.shape[:2]
-        hit = (depth > 0) & (u >= 0) & (u < width) & (v >= 0) & (v < height)
-        paint = sample(self.paint, u[hit], v[hit])
-        shade = 1 - paint[:, 3:4] / 255 - paint[:, 4:] * (.38, .45, .52)
-        color[hit] = paint[:, :3] + color[hit] * shade
+
+class WallFurnishing(CourtyardFurnishing):
+    """Project an elevation parallel to its wall, even across cube face boundaries."""
+
+    def __init__(self, study, *, yaw, depth, across, height, face_size):
+        with Image.open(STUDIES / study) as source:
+            image = source.convert("RGBA")
+        # Filter fine leaves before sampling the cube. Pillow resizes RGBA
+        # in premultiplied space so transparent gaps don't bleed into the edges.
+        image.thumbnail((image.width, max(64, round(face_size * height / depth))), Image.Resampling.LANCZOS)
+        # Ignore faint edge pixels when measuring the silhouette.
+        bounds = image.getchannel("A").point(lambda a: 255 if a >= 128 else 0).getbbox()
+        left, top, right, bottom = bounds
+        scale = (bottom - top) / height
+        pad = round(.08 * scale)
+        image = ImageOps.expand(image, pad)
+        floor_y = (COURTYARD[3] - CourtyardFloor.FRONT_CONTACT) / COURTYARD[1]
+        self.camera = (yaw, scale * depth, pad + (left + right) / 2 - scale * across,
+                       pad + bottom + scale * floor_y)
+
+        # Let the original tiles show through the lattice. Cast a soft shadow
+        # onto them and a narrower one under the pots, posts and bench feet.
+        alpha = image.getchannel("A")
+        cast = Image.new("L", image.size)
+        cast.paste(alpha, (round(.018 * scale), round(.018 * scale)))
+        shadow = np.asarray(cast.filter(ImageFilter.GaussianBlur(.014 * scale)), np.float32) / 255
+        feet = np.asarray(alpha, np.float32)[pad + bottom - round(.04 * scale):pad + bottom]
+        contact = Image.fromarray(feet.max(axis=0).astype(np.uint8)[None, :])
+        spread = np.asarray(contact.filter(ImageFilter.GaussianBlur(.025 * scale)), np.float32) / 255
+        y = (np.arange(image.height, dtype=np.float32)[:, None] - pad - bottom) / scale
+        shadow *= .78 * (1 - smooth(0, .025, y))
+        shadow += spread * np.exp(-(y / .009) ** 2)
+        paint = np.asarray(image.convert("RGBa"), np.float32)
+        shadow = np.minimum(shadow, 1) * (1 - paint[..., 3] / 255)
+        self.paint = np.dstack((paint, shadow))
 
 
 class Courtyard:
@@ -645,8 +683,20 @@ class Courtyard:
             self.front, self.left, self.right, self.left_x, self.right_x, self.rear_z,
             (fountain_x, fountain_z, fountain_width),
         )
-        self.fountain = CourtyardFurnishing(
+        self.fountain = CourtyardFountain(
             "musicians-fountain.webp", x=fountain_x, z=fountain_z, width=fountain_width, foot_row=.93,
+        )
+
+        # Front elevation ends at x=4875. Keep the roses beyond the animated
+        # portrait (ends at 2830) and stop before the corner. On the return,
+        # screen-right is -Z and the original pierced window is near the rear.
+        self.roses = WallFurnishing(
+            "musicians-rose-trellis.webp", yaw=0, depth=.96,
+            across=(3730 - cx) / focal, height=1.02, face_size=face_size,
+        )
+        self.garden = WallFurnishing(
+            "musicians-garden-bench.webp", yaw=90, depth=self.right_x - .11,
+            across=-.12, height=.94, face_size=face_size,
         )
 
     def side_columns(self, z):
@@ -805,6 +855,8 @@ class Courtyard:
         color[floor] = self.floor(px[floor], pz[floor], left_u, right_u,
                                   self.back_column(px[floor]), self.pixel_step)
         color[sky] = daylight_sky(x[sky], y[sky], z[sky])
+        self.roses.draw(ray, color)
+        self.garden.draw(ray, color)
         self.fountain.draw(ray, color)
         return color
 

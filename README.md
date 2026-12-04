@@ -240,9 +240,11 @@ flies between the upper bowl and the opposite rim, pausing on the stone at each 
 Drag down to look up at the balcony. The listeners lean in, lift their brows and smile.
 A child, a man in a fez and a woman in red wave to the musicians in turn.
 Two women scatter rose and apricot petals toward the musicians.
-Drag sideways to find the inlaid doorway on the left and the daylight through
-the tiled wall’s stone lattice window on the right. Choose **‹ Chess room** to return.
-[Supplied reproduction via Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Osman_Hamdi_Bey_-_Two_Musician_Girls_-_Google_Art_Project.jpg) · [Duet close-up](media/two-musician-girls.mp4) · [Courtyard view](media/two-musician-girls-courtyard.webp).
+Drag sideways to find the inlaid doorway on the left. To the right of the musicians,
+roses climb a wooden trellis. Around the corner, a white marble bench, red tulips
+and a potted orange tree sit beside the stone lattice window. ImageGen supplied
+the garden artwork. Choose **‹ Chess room** to return.
+[Supplied reproduction via Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Osman_Hamdi_Bey_-_Two_Musician_Girls_-_Google_Art_Project.jpg) · [Duet close-up](media/two-musician-girls.mp4) · [Courtyard view](media/two-musician-girls-courtyard.webp) · [Garden panorama](media/two-musician-girls-garden.webp).
 
 On the door wall, a celestial globe
 stands on the linen chest and an elderly woman sits beside the peeking child.
