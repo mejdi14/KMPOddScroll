@@ -49,7 +49,7 @@ internal class CourtyardPetals(private val atlas: ImageBitmap) {
         )
     }.flatten()
 
-    /** Elapsed seconds are relative to the start of the performance. */
+    /** Elapsed seconds start when the visitor first sees a thrower. */
     fun draw(scope: DrawScope, gallery: PaintedPlane, elapsed: Double, opacity: Float, handShift: Offset) {
         if (opacity <= 0f) return
         for (throwing in throws) {

@@ -48,6 +48,8 @@ internal class MusiciansVisit(private val sound: MusiciansSound) {
         private set
     var audienceSeconds by mutableDoubleStateOf(-1.0)
         private set
+    var tossSeconds by mutableDoubleStateOf(-1.0)
+        private set
 
     // Start audio in the painting tap or button click while browser user activation is available.
     fun enter() {
@@ -56,6 +58,7 @@ internal class MusiciansVisit(private val sound: MusiciansSound) {
         seconds = 0.0
         courtyardSeconds = 0.0
         audienceSeconds = -1.0
+        tossSeconds = -1.0
         sound.play()
     }
 
@@ -73,9 +76,11 @@ internal class MusiciansVisit(private val sound: MusiciansSound) {
                 val dt = (frame - previous) / 1e9
                 seconds = sound.positionSeconds() ?: (seconds + dt)
                 courtyardSeconds += dt
-                // The first glance wakes the listeners. Throws follow the performance clock.
+                // Looking up wakes the listeners. Start the throws once either girl is in view.
                 if (audienceSeconds >= 0.0) audienceSeconds += dt
                 else if (gaze.direction.y > .35f) audienceSeconds = 0.0
+                if (tossSeconds >= 0.0) tossSeconds += dt
+                else if (performance?.throwerVisible == true) tossSeconds = 0.0
                 previous = frame
             }
         }

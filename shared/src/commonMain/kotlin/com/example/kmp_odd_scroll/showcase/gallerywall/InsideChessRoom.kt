@@ -223,7 +223,7 @@ internal fun InsideChessRoom(
                 }
                 musicEntry.stepFromStudy(this, depth, views.musicians) { photo, walk ->
                     visit.performance?.draw(this, photo, walk, visit.seconds, visit.courtyardSeconds,
-                        visit.gaze.direction, visit.audienceSeconds)
+                        visit.gaze.direction, visit.audienceSeconds, visit.tossSeconds)
                 }
             }
         }
