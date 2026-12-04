@@ -90,7 +90,13 @@ repainted the group using the front tulips as the style reference. The cypresses
 have fine sage and ochre foliage. The fountain repeats the turquoise floral
 motifs of the urns, with tulips and hyacinths in cobalt bowls below. The layer
 faces left at X = −1.58, centred at Z = −0.67, with 1000 pixels per scene unit.
-Its plinth shares the courtyard floor height. The builder moves the original
+The later ImageGen pass used the courtyard pool as a reference for the recessed
+shell, projecting bowl and water reflections. The pots meet the floor 36 pixels
+above the front of the curved step. `CourtyardFountain` draws moving highlights,
+spray and ripples in the packed layer’s coordinates. If the painting changes,
+register the tap and splash in `wallStream` again.
+
+The builder moves the original
 door and carpeted steps together, sets the pierced window beside them, and
 projects the same sunlight across the wall and paving.
 

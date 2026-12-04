@@ -618,12 +618,28 @@ class CourtyardFountain(CourtyardFurnishing):
                        foot_row * (height - 1) + focal * floor_y / distance)
 
 
-def furnishing_shadow(image, baseline, scale):
+def furnishing_shadow(image, baseline, scale, *, curved_base=False):
     """Soft cast shadow on the wall and a narrow contact shadow under each foot."""
     alpha = image.getchannel("A")
     cast = Image.new("L", image.size)
     cast.paste(alpha, (round(.018 * scale), round(.018 * scale)))
     shadow = np.asarray(cast.filter(ImageFilter.GaussianBlur(.014 * scale)), np.float32) / 255
+    if curved_base:
+        # The projecting semicircular step reaches farther forward than the
+        # pots. Trace each foot separately so no straight shadow floats below it.
+        feet = np.asarray(alpha)[baseline - round(.09 * scale):baseline] >= 128
+        bottom = baseline - feet[::-1].argmax(axis=0)
+        distance = np.arange(image.height)[:, None] - bottom
+        contact = feet.any(axis=0) * np.exp(-(distance / 6) ** 2)
+        contact = Image.fromarray(np.uint8(255 * contact))
+        soft = np.asarray(contact.filter(ImageFilter.GaussianBlur(14))) / 255
+        tight = np.asarray(contact.filter(ImageFilter.GaussianBlur(3))) / 255
+        # Stop the downward wall shadow where the projecting stone meets
+        # the paving. Keep the softer contact directly under the curved lip.
+        floor = Image.fromarray(np.uint8(255 * smooth(-8, 9, distance)))
+        floor = np.asarray(floor.filter(ImageFilter.GaussianBlur(6))) / 255
+        return np.minimum(.74 * shadow * (1 - floor) + soft + tight, 1)
+
     feet = np.asarray(alpha, np.float32)[baseline - round(.04 * scale):baseline]
     contact = Image.fromarray(feet.max(axis=0).astype(np.uint8)[None, :])
     spread = np.asarray(contact.filter(ImageFilter.GaussianBlur(.025 * scale)), np.float32) / 255
@@ -643,22 +659,12 @@ def build_wall_layer(study, output, size, scale, *, ledge=False):
     layer = Image.new("RGBA", size)
     baseline = layer.height - 128
     layer.paste(art, ((layer.width - left - right) // 2, baseline - bottom))
-    shadow = furnishing_shadow(layer, baseline, scale)
+    shadow = furnishing_shadow(layer, baseline, scale, curved_base=not ledge)
     # The stone lip is narrow. Keep the shadow against the pot bases
     # instead of letting it spill down the carved face of the plinth.
     if ledge:
         rows = np.arange(layer.height)[:, None] - baseline
         shadow *= 1 - smooth(0, 11, rows)
-    else:
-        # The bowls sit a few pixels higher than the fountain plinth. Follow
-        # each painted foot so its darkest shadow touches the ceramic.
-        feet = np.asarray(layer.getchannel("A"))[baseline - 32:baseline] >= 128
-        bottom = baseline - feet[::-1].argmax(axis=0)
-        distance = np.arange(layer.height)[:, None] - bottom
-        contact = feet.any(axis=0) * np.exp(-(distance / 5) ** 2)
-        contact = Image.fromarray(np.uint8(255 * contact)).filter(ImageFilter.GaussianBlur(3))
-        rows = np.arange(layer.height)[:, None] - baseline
-        shadow = np.maximum(shadow * (1 - smooth(-12, 14, rows)), np.asarray(contact) / 255)
     backing = Image.new("RGBA", layer.size, (43, 29, 18))
     backing.putalpha(Image.fromarray(np.uint8(np.rint(132 * shadow))))
     Image.alpha_composite(backing, layer).save(output, quality=97, method=6)

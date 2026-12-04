@@ -179,11 +179,11 @@ internal class MusiciansPerformance(
         Size(tulips.width * tulipScale, tulips.height * tulipScale),
     )
     // Facing left, screen-right runs along +Z. The fountain stands at Z = -.67,
-    // just in front of the green wall (X = -1.64). Register its plinth to the
-    // same floor as the pool, at 1000 layer pixels per courtyard unit.
+    // just in front of the green wall (X = -1.64). The pots meet the floor
+    // 36 px above the projecting step, at 1000 layer pixels per courtyard unit.
     private val fountainWall = PaintedPlane.study(
         cx = wallFountain.width / 2f + 670f,
-        cy = wallFountain.height - 128f - 1000f * (3154f - 2784f) / 1410f,
+        cy = wallFountain.height - 128f - 36f - 1000f * (3154f - 2784f) / 1410f,
         focal = 1580f, yaw = -PI.toFloat() / 2f,
     )
     private val fountainBounds = Rect(0f, 0f, wallFountain.width.toFloat(), wallFountain.height.toFloat())
@@ -208,6 +208,7 @@ internal class MusiciansPerformance(
             transform(fountainWall.matrix)
         }) {
             drawImage(wallFountain)
+            fountain.drawWallWater(this, courtyardSeconds)
         }
         fountain.draw(this, camera, courtyardSeconds)
         wall.project(camera)

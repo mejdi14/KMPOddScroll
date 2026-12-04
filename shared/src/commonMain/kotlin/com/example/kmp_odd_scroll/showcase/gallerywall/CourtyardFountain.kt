@@ -73,6 +73,15 @@ internal class CourtyardFountain(pigeons: ImageBitmap) {
         }
     }
 
+    // Coordinates in the packed wall layer, from the brass outlet to the
+    // splash. Draw inside its existing projection so the water tracks the tap.
+    private val wallStream = Stream(Offset(725f, 1039f), Offset(718f, 1117f), Offset(716f, 1241f), 9f)
+
+    fun drawWallWater(scope: DrawScope, seconds: Double) = with(scope) {
+        drawCurrent(wallStream, seconds * 1.65)
+        drawRipples(wallStream.end, seconds * 1.2, wallStream.width)
+    }
+
     private fun DrawScope.drawCurrent(stream: Stream, time: Double) {
         for (i in highlights.indices) {
             val t = ((time + highlights[i]) % 1.0).toFloat()
