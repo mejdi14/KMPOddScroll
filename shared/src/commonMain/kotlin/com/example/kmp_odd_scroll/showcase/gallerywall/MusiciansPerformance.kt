@@ -147,12 +147,33 @@ private val portraitInCourtyard = Offset(748f, 2266f) * PORTRAIT_SCALE
 internal val courtyardEye = Offset(1132f, 2784f) * PORTRAIT_SCALE
 internal const val COURTYARD_FOCAL = 1410f * PORTRAIT_SCALE
 
+// Facing right, increasing image X runs towards the rear of the courtyard.
+// Anchor each painting by its horizontal centre and the height of its base.
+private class RightWallPainting(
+    private val image: ImageBitmap, depth: Float, z: Float, baseHeight: Float,
+    bottomPadding: Float, pixelsPerUnit: Float,
+) {
+    private val plane = PaintedPlane.study(
+        cx = image.width / 2f + z * pixelsPerUnit,
+        cy = image.height - bottomPadding + (baseHeight - 370f / 1410f) * pixelsPerUnit,
+        focal = depth * pixelsPerUnit, yaw = PI.toFloat() / 2f,
+    )
+    private val bounds = Rect(0f, 0f, image.width.toFloat(), image.height.toFloat())
+
+    fun draw(scope: DrawScope, camera: PaintedRoomCamera) {
+        plane.project(camera)
+        if (plane.visible(bounds, scope.size)) scope.withTransform({ transform(plane.matrix) }) {
+            drawImage(image)
+        }
+    }
+}
+
 internal class MusiciansPerformance(
     courtyard: ImageBitmap, private val audience: BalconyAudience,
     private val room: ImageBitmap, figures: ImageBitmap, pick: ImageBitmap, fret: ImageBitmap,
     private val tambourine: TambourinePlayer, score: String, private val fountain: CourtyardFountain,
     private val petals: CourtyardPetals, private val tulips: ImageBitmap,
-    private val wallFountain: ImageBitmap,
+    private val wallFountain: ImageBitmap, garden: ImageBitmap, window: ImageBitmap,
 ) {
     private val pose = Duet(score)
     private val parts = listOf(
@@ -188,6 +209,14 @@ internal class MusiciansPerformance(
         focal = 1.58f * fountainPixelsPerUnit, yaw = -PI.toFloat() / 2f,
     )
     private val fountainBounds = Rect(0f, 0f, wallFountain.width.toFloat(), wallFountain.height.toFloat())
+    // The sill clears the stone course. The bench and pots stand 0.11 units
+    // in front of the tiles, at their original height and floor contact.
+    private val rightWindow = RightWallPainting(
+        window, depth = 1.723f, z = -.91f, baseHeight = .17f, bottomPadding = 48f, pixelsPerUnit = 1200f,
+    )
+    private val rightGarden = RightWallPainting(
+        garden, depth = 1.613f, z = .12f, baseHeight = 0f, bottomPadding = 128f, pixelsPerUnit = 984f / .94f,
+    )
     val focal get() = camera.focal
 
     fun draw(
@@ -204,6 +233,8 @@ internal class MusiciansPerformance(
             direction.x * walk, direction.y * walk,
         )
         camera.draw(this)
+        rightWindow.draw(this, camera)
+        rightGarden.draw(this, camera)
         fountainWall.project(camera)
         if (fountainWall.visible(fountainBounds, size)) withTransform({
             transform(fountainWall.matrix)

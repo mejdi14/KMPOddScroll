@@ -16,9 +16,9 @@ import com.example.kmp_odd_scroll.showcase.internal.smoothstep
 import kotlin.math.PI
 import kotlin.math.sin
 
-private val drinkPerch = Offset(162f, 332f)
-private val upperPerch = Offset(318f, 115f)
-private val lowerPerch = Offset(736f, 341f)
+private val drinkPerch = Offset(103f, 291f)
+private val upperPerch = Offset(318f, 128f)
+private val lowerPerch = Offset(736f, 349f)
 // In the separate wall fountain artwork, on the right lip of the shell.
 private val wallPerch = Offset(887f, 1266f)
 private const val LEG_SECONDS = 6.1
@@ -34,7 +34,7 @@ private enum class Pose {
 
 internal class CourtyardBirds(private val atlas: ImageBitmap) {
     companion object {
-        val bounds = Rect(90f, -160f, 795f, 356f)
+        val bounds = Rect(35f, -160f, 800f, 370f)
     }
 
     private val rippleStroke = Stroke(width = 1.1f)

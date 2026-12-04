@@ -23,6 +23,9 @@ import kmpoddscroll.shared.generated.resources.musicians_tambourine_far_arm
 import kmpoddscroll.shared.generated.resources.musicians_tambourine_raised
 import kmpoddscroll.shared.generated.resources.musicians_tambourine_near_arm
 import kmpoddscroll.shared.generated.resources.musicians_tulips
+import kmpoddscroll.shared.generated.resources.musicians_garden
+import kmpoddscroll.shared.generated.resources.musicians_pool
+import kmpoddscroll.shared.generated.resources.musicians_window
 import kmpoddscroll.shared.generated.resources.musicians_wall_fountain
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -93,6 +96,9 @@ internal fun rememberMusiciansVisit(): MusiciansVisit {
                 withContext(Dispatchers.Default) { bytes.decodeToImageBitmap() }
             }
             val courtyard = load(Res.drawable.musicians_courtyard_cube)
+            val garden = load(Res.drawable.musicians_garden)
+            val window = load(Res.drawable.musicians_window)
+            val pool = load(Res.drawable.musicians_pool)
             val wallFountain = load(Res.drawable.musicians_wall_fountain)
             val tulips = load(Res.drawable.musicians_tulips)
             val balcony = load(Res.drawable.musicians_balcony)
@@ -112,8 +118,9 @@ internal fun rememberMusiciansVisit(): MusiciansVisit {
                 val player = TambourinePlayer(restDrum.await(), restArm.await(), farArm.await(), raisedDrum.await(), nearArm.await())
                 MusiciansPerformance(
                     courtyard.await(), BalconyAudience(balcony.await()), room.await(), figures.await(),
-                    pick.await(), fret.await(), player, score, CourtyardFountain(songbirds.await()),
+                    pick.await(), fret.await(), player, score, CourtyardFountain(pool.await(), songbirds.await()),
                     CourtyardPetals(petals.await()), tulips.await(), wallFountain.await(),
+                    garden.await(), window.await(),
                 )
             }
         }

@@ -80,10 +80,13 @@ layer pixel. The centre of the pot baseline sits on the stone ledge at
 (3440, 2970) in the wide elevation, or (2126, 2970) in the narrower camera study.
 
 The [marble bench, tulips and orange tree](../museum/studies/musicians-garden-bench.webp)
-remain on the right wall, clear of the stone window. The builder bakes that
-ImageGen study into the cube.
+and the [pierced window](../museum/studies/musicians-window.webp) use separate
+high-resolution layers on the right wall. ImageGen used the front tulips as
+the reference for the foliage, ceramics and marble inlay. The builder continues
+the tiles behind the arch and backs its openings with warm daylight. The original
+window study still supplies the light falling across the paving.
 
-The green wall uses a second high-resolution layer for the [marble fountain,
+The green wall uses another high-resolution layer for the [marble fountain,
 cypresses and tulips](../museum/studies/musicians-wall-fountain.webp). Built-in
 ImageGen adapted the upper courtyard reference to the narrower wall, then
 repainted the group using the front tulips as the style reference. The cypresses
@@ -100,16 +103,20 @@ The builder moves the original
 door and carpeted steps together, sets the pierced window beside them, and
 projects the same sunlight across the wall and paving.
 
-Rebuild the cube and both transparent layers with
+Rebuild the cube and the transparent layers with
 `python3 scripts/museum/build_room_cubes.py --scene courtyard`.
 
-The side garden used this prompt.
+The original side garden used this prompt.
 
 > Extract and faithfully repaint ONLY the garden furniture and plants on the RIGHT wall of this reference as one isolated transparent painted prop group. Straight-on front elevation, landscape aspect 3:2. LEFT a long low white Marmara marble garden bench with a thick pale ivory rectangular slab seat, two stout matching carved stone legs with delicate Ottoman relief, open fully transparent gap underneath. See a little of the seat top. Immediately to its RIGHT one small terracotta pot filled with vibrant red tulips and upright green leaves. Further RIGHT a beautiful tall living orange tree with slender branching trunk in a large weathered terracotta urn, airy broad crown of individually painted olive green leaves, many bright ripe oranges and delicate white blossoms. Exactly the same proportions as reference: tree including pot is five times bench height, bench length is 78% of tree height, canopy width 76% of tree height. Canopy extends slightly left above the bench end. All three bases aligned on same horizontal ground line, fully visible. Match the reference's finely brushed 19th century Ottoman academic oil painting and warm sun from upper left. No other objects. True transparent background including gaps between leaves, under bench and around all edges. No tiles, walls, floor, trellis, musicians, grass, backdrop, text or cast shadows. Complete uncropped silhouettes with a small clear margin.
 
 #### Furnishings beneath the musicians’ balcony
 
-Both studies used the original duet for the handling of paint and the courtyard for its scale and daylight. The cubemap places the fountain out on the open paving to the musicians’ left. The daybed is an unused study. [Fountain study](../museum/studies/musicians-fountain.webp) · [Daybed study](../museum/studies/musicians-daybed.webp)
+ImageGen repainted the octagonal pool using the front tulips for the floral
+panels. The cube holds its broad floor shadow. `CourtyardFountain` projects the
+pool, streams and birds together on the open paving to the musicians’ left.
+Register water paths and bird perches in the 900 × 600 drawing coordinates,
+with the near step at row 580. The daybed is an unused study. [Fountain study](../museum/studies/musicians-fountain.webp) · [Daybed study](../museum/studies/musicians-daybed.webp)
 
 > Paint a low Ottoman courtyard fountain in warm Marmara marble. Give its octagonal pool a single shallow step, cobalt and turquoise inlay, a fluted bowl on a slender pedestal, and a little clear jet spilling in fine threads. Show the ripples where the streams land. View the basin from slightly above its rim in three-quarter view.
 

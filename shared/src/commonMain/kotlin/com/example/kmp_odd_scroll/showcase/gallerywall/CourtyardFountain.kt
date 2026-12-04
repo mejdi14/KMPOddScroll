@@ -9,19 +9,23 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.unit.IntSize
 import com.example.kmp_odd_scroll.showcase.internal.smoothstep
 import kotlin.math.PI
 import kotlin.math.atan2
 import kotlin.math.hypot
 import kotlin.math.sin
 
-internal class CourtyardFountain(songbirds: ImageBitmap) {
-    // Same eye-facing 900 × 600 study and floor contact as CourtyardFurnishing in build_room_cubes.py.
+internal class CourtyardFountain(private val pool: ImageBitmap, songbirds: ImageBitmap) {
+    // The painting, water and perches share a 900 × 600 coordinate system.
+    // The near edge of the new step meets the floor at row 580.
+    private val poolSize = IntSize(900, 600)
+    private val poolBounds = Rect(0f, 0f, 900f, 600f)
     private val distance = hypot(-.66f, .49f)
     private val focal = 900f * distance / .48f
-    private val eye = Offset(449.5f, .93f * 599f + focal * (2784f - 3154f) / (1410f * distance))
+    private val eye = Offset(449.5f, 580f + focal * (2784f - 3154f) / (1410f * distance))
     private val plane = PaintedPlane.study(eye.x, eye.y, focal, atan2(-.66f, .49f))
-    private val waterBounds = Rect(196f, 9f, 698f, 355f)
+    private val waterBounds = Rect(196f, 9f, 698f, 360f)
     private val birds = CourtyardBirds(songbirds)
     private val glint = Color(0xFFFFEDD1)
     private val reflectedSky = Color(0xFFBBD8D6)
@@ -29,7 +33,7 @@ internal class CourtyardFountain(songbirds: ImageBitmap) {
     private val rippleStroke = Stroke(width = 1.5f, cap = StrokeCap.Round)
     private val highlights = floatArrayOf(0f, .11f, .28f, .50f, .62f, .86f)
 
-    // Outlets, bends and impacts in the original fountain paint.
+    // Outlets, bends and impacts in the pool painting.
     private class Stream(val lip: Offset, val bend: Offset, val end: Offset, val width: Float) {
         fun point(t: Float): Offset {
             val u = 1f - t
@@ -38,28 +42,31 @@ internal class CourtyardFountain(songbirds: ImageBitmap) {
     }
 
     private val falls = listOf(
-        Stream(Offset(280f, 120f), Offset(259f, 138f), Offset(256f, 301f), 3.6f),
-        Stream(Offset(318f, 126f), Offset(297f, 129f), Offset(292f, 326f), 4.2f),
-        Stream(Offset(339f, 128f), Offset(334f, 138f), Offset(329f, 287f), 1.9f),
-        Stream(Offset(534f, 129f), Offset(548f, 135f), Offset(556f, 338f), 3.7f),
-        Stream(Offset(604f, 118f), Offset(627f, 131f), Offset(635f, 300f), 3.6f),
+        Stream(Offset(272f, 122f), Offset(250f, 141f), Offset(250f, 307f), 3.6f),
+        Stream(Offset(314f, 130f), Offset(288f, 146f), Offset(288f, 336f), 4.2f),
+        Stream(Offset(335f, 135f), Offset(325f, 144f), Offset(326f, 290f), 1.9f),
+        Stream(Offset(533f, 134f), Offset(554f, 147f), Offset(558f, 345f), 3.7f),
+        Stream(Offset(576f, 130f), Offset(596f, 146f), Offset(598f, 291f), 2.6f),
+        Stream(Offset(609f, 121f), Offset(636f, 138f), Offset(642f, 307f), 3.6f),
     )
     private val jets = listOf(
-        Stream(Offset(444f, 94f), Offset(441f, -54f), Offset(423f, 115f), 2.8f),
-        Stream(Offset(446f, 92f), Offset(452f, -47f), Offset(465f, 115f), 3.1f),
+        Stream(Offset(444f, 94f), Offset(441f, -79f), Offset(423f, 119f), 2.8f),
+        Stream(Offset(446f, 92f), Offset(452f, -71f), Offset(475f, 118f), 3.1f),
+        Stream(Offset(444f, 94f), Offset(425f, -24f), Offset(412f, 119f), 2.1f),
     )
-    // These spillways disappear against the carved stem and the back edge of the lower bowl.
     private val rearFalls = listOf(
-        Stream(Offset(440f, 130f), Offset(437f, 142f), Offset(438f, 205f), 1.6f),
-        Stream(Offset(576f, 127f), Offset(582f, 143f), Offset(593f, 241f), 2.4f),
+        Stream(Offset(440f, 137f), Offset(439f, 153f), Offset(439f, 226f), 1.6f),
+        Stream(Offset(536f, 180f), Offset(538f, 215f), Offset(539f, 258f), 1.5f),
     )
 
     fun draw(scope: DrawScope, camera: PaintedRoomCamera, seconds: Double) {
         plane.project(camera)
         val seeWater = plane.visible(waterBounds, scope.size)
         val seeBirds = plane.visible(CourtyardBirds.bounds, scope.size)
-        if (!seeWater && !seeBirds) return
+        val seePool = plane.visible(poolBounds, scope.size)
+        if (!seePool && !seeBirds) return
         scope.withTransform({ transform(plane.matrix) }) {
+            if (seePool) drawImage(pool, dstSize = poolSize)
             if (seeWater) {
                 for ((index, stream) in falls.withIndex()) {
                     val time = seconds * (1.10 + .047 * index) + .37 * index

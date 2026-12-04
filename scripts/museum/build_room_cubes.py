@@ -7,7 +7,7 @@ import argparse
 from pathlib import Path
 
 import numpy as np
-from PIL import Image, ImageDraw, ImageFilter, ImageOps
+from PIL import Image, ImageDraw, ImageFilter
 
 
 STUDIES = Path(__file__).resolve().parent / "studies"
@@ -634,38 +634,38 @@ class CourtyardFloor:
         return blend(ground, sample(self.front, u, v), preserve)
 
 
-class CourtyardFurnishing:
-    def draw(self, ray, color):
-        u, v, depth = project(ray, self.camera)
-        height, width = self.paint.shape[:2]
-        hit = (depth > 0) & (u >= 0) & (u < width) & (v >= 0) & (v < height)
-        paint = sample(self.paint, u[hit], v[hit])
-        shade = 1 - paint[:, 3:4] / 255 - paint[:, 4:] * (.38, .45, .52)
-        color[hit] = paint[:, :3] + color[hit] * shade
+def build_pool(output):
+    # The broad shadow lives on the paving. Keep a narrow contact shadow
+    # attached to the octagonal step in the high-resolution moving-water layer.
+    with Image.open(STUDIES / "musicians-fountain.webp") as source:
+        pool = source.convert("RGBA")
+    pool.putalpha(pool.getchannel("A").point(lambda a: 0 if a <= 2 else a))
+    contact = Image.new("L", pool.size)
+    contact.paste(pool.getchannel("A"), (0, 7))
+    contact.paste(0, (0, 0, pool.width, 760))
+    base = Image.new("RGBA", pool.size, (58, 40, 24))
+    base.putalpha(contact.filter(ImageFilter.GaussianBlur(7)).point(lambda a: a * .48))
+    Image.alpha_composite(base, pool).save(output, quality=97, method=6)
 
 
-class CourtyardFountain(CourtyardFurnishing):
-    def __init__(self, study, x, z, width, foot_row):
-        with Image.open(STUDIES / study) as image:
-            # Interpolate premultiplied paint so the thin streams keep clean edges.
-            paint = np.asarray(image.convert("RGBa"), dtype=np.float32)
-        alpha = paint[..., 3]
-        rows = np.arange(paint.shape[0])[:, None]
-        opaque_bottom = np.max(np.where(alpha >= 250, rows, -1), axis=0)
-        # Separate the pale ground matte below the silhouette from the object paint.
-        # Its coverage darkens the existing rug or stone with a warm contact shadow.
-        ground = (rows > opaque_bottom) & (rows >= .79 * (paint.shape[0] - 1))
-        matte = ground * (1 - smooth(240, 249, alpha))
-        shadow = matte * alpha / 255
-        self.paint = np.concatenate((paint * (1 - matte[..., None]), shadow[..., None]), axis=-1)
-        height, pixels = self.paint.shape[:2]
-        distance = np.hypot(x, z)
-        focal = pixels * distance / width
-        floor_y = (COURTYARD[3] - CourtyardFloor.FRONT_CONTACT) / COURTYARD[1]
-        # Register the painted feet to the floor along the camera ray to the item.
-        # Each study faces the eye at its own bearing, including across cube edges.
-        self.camera = (np.degrees(np.arctan2(x, z)), focal, (pixels - 1) / 2,
-                       foot_row * (height - 1) + focal * floor_y / distance)
+def build_window(output):
+    # Daylight shows through the pierced stone. Fill only the interior of each
+    # arch row, leaving the outside transparent against the original blue wall.
+    with Image.open(STUDIES / "musicians-window.webp") as source:
+        arch = source.convert("RGBA")
+    solid = np.asarray(arch.getchannel("A")) >= 160
+    inside = np.maximum.accumulate(solid, axis=1) & np.maximum.accumulate(solid[:, ::-1], axis=1)[:, ::-1]
+    light = Image.new("RGBA", arch.size, (255, 248, 216))
+    light.putalpha(Image.fromarray(inside.astype(np.uint8) * 255))
+    arch = Image.alpha_composite(light, arch)
+    bounds = arch.getchannel("A").point(lambda a: 255 if a >= 128 else 0).getbbox()
+    arch = arch.crop(bounds).resize((480, 1260), Image.Resampling.LANCZOS)
+    layer = Image.new("RGBA", (576, 1356), (47, 36, 24, 0))
+    shade = Image.new("L", layer.size)
+    shade.paste(arch.getchannel("A"), (55, 60))
+    layer.putalpha(shade.filter(ImageFilter.GaussianBlur(8)).point(lambda a: a * .4))
+    layer.alpha_composite(arch, (48, 48))
+    layer.save(output, quality=97, method=6)
 
 
 def furnishing_shadow(image, baseline, scale, *, curved_base=False):
@@ -720,31 +720,6 @@ def build_wall_layer(study, output, size, scale, *, ledge=False):
     Image.alpha_composite(backing, layer).save(output, quality=97, method=6)
 
 
-class WallFurnishing(CourtyardFurnishing):
-    """Project an elevation parallel to its wall, even across cube face boundaries."""
-
-    def __init__(self, study, *, yaw, depth, across, height, face_size):
-        with Image.open(STUDIES / study) as source:
-            image = source.convert("RGBA")
-        # Filter fine leaves before sampling the cube. Pillow resizes RGBA
-        # in premultiplied space so transparent gaps don't bleed into the edges.
-        image.thumbnail((image.width, max(64, round(face_size * height / depth))), Image.Resampling.LANCZOS)
-        # Ignore faint edge pixels when measuring the silhouette.
-        bounds = image.getchannel("A").point(lambda a: 255 if a >= 128 else 0).getbbox()
-        left, top, right, bottom = bounds
-        scale = (bottom - top) / height
-        pad = round(.08 * scale)
-        image = ImageOps.expand(image, pad)
-        floor_y = (COURTYARD[3] - CourtyardFloor.FRONT_CONTACT) / COURTYARD[1]
-        self.camera = (yaw, scale * depth, pad + (left + right) / 2 - scale * across,
-                       pad + bottom + scale * floor_y)
-
-        shadow = furnishing_shadow(image, pad + bottom, scale)
-        paint = np.asarray(image.convert("RGBa"), np.float32)
-        shadow = shadow * (1 - paint[..., 3] / 255)
-        self.paint = np.dstack((paint, shadow))
-
-
 class Courtyard:
     def __init__(self, face_size=1024):
         self.pixel_step = 2 / face_size
@@ -787,14 +762,6 @@ class Courtyard:
         self.floor = CourtyardFloor(
             self.front, self.left, self.right, self.left_x, self.right_x, self.rear_z,
             (fountain_x, fountain_z, fountain_width),
-        )
-        self.fountain = CourtyardFountain(
-            "musicians-fountain.webp", x=fountain_x, z=fountain_z, width=fountain_width, foot_row=.93,
-        )
-
-        self.garden = WallFurnishing(
-            "musicians-garden-bench.webp", yaw=90, depth=self.right_x - .11,
-            across=-.12, height=.94, face_size=face_size,
         )
 
     def side_columns(self, z):
@@ -948,8 +915,11 @@ class Courtyard:
         blue = smooth(435, 446, right_v) * (1 - smooth(836, 841, right_v))
         bracket = np.abs((right_u - 208 + 125) % 250 - 125)
         blue *= np.maximum(smooth(18, 30, bracket), smooth(467, 478, right_v))
-        lattice = smooth(1083, 1101, right_u) * (1 - smooth(1324, 1343, right_u))
-        blue *= 1 - lattice * smooth(470, 481, right_v)
+        # Continue the floral tile repeat behind the separate pierced window.
+        # Keep the original corbel above it and the sunlit paving below.
+        replace = smooth(1095, 1106, right_u) * (1 - smooth(1312, 1320, right_u))
+        replace *= smooth(473, 479, right_v) * (1 - smooth(827, 836, right_v))
+        right_wall = blend(right_wall, sample(self.right, right_u - 503, right_v), replace)
         tiled_right = self.glaze.blue(4875 + focal * (1 - pz[right]), wall_v[right], right_wall)
         right_wall = blend(right_wall, tiled_right, blue)
         border_u = (right_u - 835) / 29
@@ -966,8 +936,6 @@ class Courtyard:
         sun = floor & (px < self.left_x + 1.12)
         color[sun] = garden_light(color[sun], pz[sun], px[sun] - self.left_x, 0)
         color[sky] = daylight_sky(x[sky], y[sky], z[sky])
-        self.garden.draw(ray, color)
-        self.fountain.draw(ray, color)
         return color
 
 
@@ -1005,6 +973,10 @@ def main():
                          (1640, 1280), COURTYARD[1] / .78, ledge=True)
         build_wall_layer("musicians-wall-fountain.webp", args.output / "musicians_wall_fountain.webp",
                          (1504, 1824), 1000)
+        build_wall_layer("musicians-garden-bench.webp", args.output / "musicians_garden.webp",
+                         (1728, 1216), 984 / .94)
+        build_window(args.output / "musicians_window.webp")
+        build_pool(args.output / "musicians_pool.webp")
         build(Courtyard(args.size), args.output / "musicians_courtyard_cube.webp", args.size)
 
 
