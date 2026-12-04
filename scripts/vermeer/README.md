@@ -71,12 +71,17 @@ The courtyard walls also carry the green hexagonal tiles painted above the tanbu
 #### The courtyard garden
 
 The built-in ImageGen tool supplied two transparent studies from the courtyard
-concept paintings. The [rose trellis](../museum/studies/musicians-rose-trellis.webp)
+concept paintings and repainted them using the musicians’ portrait as the
+guide for colour and brushwork. The roses use broken touches of madder and
+cream, with cool green shadows in the leaves and muted ochre on the fruit and
+pots. The [rose trellis](../museum/studies/musicians-rose-trellis.webp)
 stands parallel to the front wall, beyond the animated portrait. The
 [marble bench, tulips and orange tree](../museum/studies/musicians-garden-bench.webp)
 turn 90° onto the right wall and leave the stone window open. The room builder
 projects both studies across the cube faces and adds their shadows before export.
 Rebuild just this room with `python3 scripts/museum/build_room_cubes.py --scene courtyard`.
+
+The original studies used these prompts.
 
 > Repaint ONLY the wooden garden trellis with climbing pink roses and its three terracotta pots from beside the musicians. Rectangular dark walnut diamond lattice screen, two slender tall posts topped by turned finials, richly painted leafy climbing damask roses arching asymmetrically up left and across top, trailing down right, many separate clearly transparent diamond gaps especially through middle and lower right, small white flowers by the pots. Entire trellis seen perfectly straight on in elevation, horizontal top and bottom, parallel vertical posts equal height, overall width 1.15 times height. Pots and posts stand on same baseline. No other objects. Match reference's finely brushed historical Ottoman oil painting, warm sunlight from upper left, natural subdued colors and realistic proportions. Isolated artwork on true transparent alpha including all open gaps. No walls, tiles, people, floor, rug, backdrop, text or cast shadow. Full uncropped silhouette with small transparent margin on every side. No perspective tilt or panorama distortion.
 
