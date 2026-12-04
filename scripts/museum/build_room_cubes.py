@@ -649,6 +649,16 @@ def build_wall_layer(study, output, size, scale, *, ledge=False):
     if ledge:
         rows = np.arange(layer.height)[:, None] - baseline
         shadow *= 1 - smooth(0, 11, rows)
+    else:
+        # The bowls sit a few pixels higher than the fountain plinth. Follow
+        # each painted foot so its darkest shadow touches the ceramic.
+        feet = np.asarray(layer.getchannel("A"))[baseline - 32:baseline] >= 128
+        bottom = baseline - feet[::-1].argmax(axis=0)
+        distance = np.arange(layer.height)[:, None] - bottom
+        contact = feet.any(axis=0) * np.exp(-(distance / 5) ** 2)
+        contact = Image.fromarray(np.uint8(255 * contact)).filter(ImageFilter.GaussianBlur(3))
+        rows = np.arange(layer.height)[:, None] - baseline
+        shadow = np.maximum(shadow * (1 - smooth(-12, 14, rows)), np.asarray(contact) / 255)
     backing = Image.new("RGBA", layer.size, (43, 29, 18))
     backing.putalpha(Image.fromarray(np.uint8(np.rint(132 * shadow))))
     Image.alpha_composite(backing, layer).save(output, quality=97, method=6)

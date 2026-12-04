@@ -85,7 +85,10 @@ ImageGen study into the cube.
 
 The green wall uses a second high-resolution layer for the [marble fountain,
 cypresses and tulips](../museum/studies/musicians-wall-fountain.webp). Built-in
-ImageGen adapted the upper courtyard reference to the narrower wall. The layer
+ImageGen adapted the upper courtyard reference to the narrower wall, then
+repainted the group using the front tulips as the style reference. The cypresses
+have fine sage and ochre foliage. The fountain repeats the turquoise floral
+motifs of the urns, with tulips and hyacinths in cobalt bowls below. The layer
 faces left at X = −1.58, centred at Z = −0.67, with 1000 pixels per scene unit.
 Its plinth shares the courtyard floor height. The builder moves the original
 door and carpeted steps together, sets the pierced window beside them, and
