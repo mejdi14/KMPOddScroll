@@ -6,6 +6,8 @@ import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
@@ -15,10 +17,14 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -37,22 +43,26 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.isSpecified
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.kmp_odd_scroll.LocalPalette
 import com.example.kmp_odd_scroll.showcase.internal.smoothstep
 import kotlin.math.abs
 import kotlinx.coroutines.delay
@@ -324,38 +334,54 @@ private fun PaintingStudy(
         Box(Modifier.fillMaxSize().pointerInput(frame) {
             detectTapGestures { if (it !in frame) dismiss() }
         })
+        val density = LocalDensity.current
+        val gutter = with(density) { frame.left.toDp() }
+        val side = Modifier.width(gutter).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+        StudyButton("Exit", side.align(Alignment.CenterStart), dismiss)
+        StudyButton("Step in", side.align(Alignment.CenterEnd), stepIn)
+
         BoxWithConstraints(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth()
-                .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xD913100E), Color(0xF013100E))))
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
-                .padding(start = 20.dp, end = 20.dp, top = 28.dp, bottom = 12.dp),
+                .padding(horizontal = 20.dp, vertical = 16.dp),
+            contentAlignment = Alignment.Center,
         ) {
-            val stacked = maxWidth < 500.dp
-
-            @Composable
-            fun Credits(modifier: Modifier) {
-                val style = TextStyle(color = Color(0xFFFFF4DF), fontFamily = FontFamily.Serif, textAlign = TextAlign.Center)
-                Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-                    BasicText(title, style = style.copy(fontSize = 21.sp))
-                    val credit = if (stacked) "$artist\n$collection" else "$artist  ·  $collection"
-                    BasicText(credit, Modifier.padding(top = 3.dp),
-                        style = style.copy(fontSize = 14.sp, lineHeight = 19.sp, color = Color(0xFFE0D5C3)))
-                }
+            val style = TextStyle(
+                color = Color.Black,
+                fontFamily = FontFamily.Serif,
+                textAlign = TextAlign.Center,
+                shadow = Shadow(Color.White, Offset.Zero, with(density) { 3.dp.toPx() }),
+            )
+            val credit = if (maxWidth < 500.dp) "$artist\n$collection" else "$artist  ·  $collection"
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                BasicText(title, style = style.copy(fontSize = 21.sp))
+                BasicText(credit, Modifier.padding(top = 3.dp), style = style.copy(fontSize = 14.sp, lineHeight = 19.sp))
             }
+        }
+    }
+}
 
-            if (stacked) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Credits(Modifier.padding(bottom = 16.dp))
-                    Box(Modifier.fillMaxWidth()) {
-                        ChessCaption("Exit", Modifier.align(Alignment.CenterStart), dismiss)
-                        ChessCaption("Step in", Modifier.align(Alignment.CenterEnd), stepIn)
-                    }
-                }
-            } else {
-                Credits(Modifier.align(Alignment.Center).padding(horizontal = 124.dp))
-                ChessCaption("Exit", Modifier.align(Alignment.CenterStart), dismiss)
-                ChessCaption("Step in", Modifier.align(Alignment.CenterEnd), stepIn)
-            }
+@Composable
+private fun StudyButton(label: String, modifier: Modifier, onClick: () -> Unit) {
+    val palette = LocalPalette.current
+    val shape = RoundedCornerShape(50)
+    BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
+        // Keep the artwork clear even when the side margin only fits a two-line label.
+        val compact = maxWidth < 120.dp
+        Box(
+            Modifier.widthIn(max = 120.dp).fillMaxWidth().heightIn(min = 48.dp)
+                .clickable(role = Role.Button, onClick = onClick),
+            contentAlignment = Alignment.Center,
+        ) {
+            BasicText(
+                label,
+                Modifier.padding(horizontal = 3.dp)
+                    .background(palette.page.copy(alpha = .9f), shape)
+                    .border(1.dp, palette.ink.copy(alpha = .5f), shape)
+                    .padding(horizontal = if (compact) 5.dp else 26.dp, vertical = 11.dp),
+                style = TextStyle(color = palette.ink, fontFamily = FontFamily.Serif, fontStyle = FontStyle.Italic,
+                    fontSize = 15.sp, textAlign = TextAlign.Center),
+            )
         }
     }
 }
