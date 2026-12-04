@@ -89,7 +89,7 @@ def grain(image, x, y):
 
 
 def sky_noise(u, v):
-    """Smooth value noise over a fixed lattice on the cloud plane."""
+    """Smooth value noise over a fixed lattice."""
     iu, iv = np.floor(u), np.floor(v)
     blend_u, blend_v = smooth(0, 1, u - iu), smooth(0, 1, v - iv)
     iu, iv = iu.astype(np.int32).astype(np.uint32), iv.astype(np.int32).astype(np.uint32)
@@ -104,6 +104,20 @@ def sky_noise(u, v):
     c, d = corner(iu, iv + 1), corner(iu + 1, iv + 1)
     top, bottom = a + (b - a) * blend_u, c + (d - c) * blend_u
     return top + (bottom - top) * blend_v
+
+
+def garden_light(color, along, inward, height):
+    # Project one pattern of broken sunlight across the wall and paving.
+    # Both surfaces meet at inward = height = 0, including across cube faces.
+    u = along + .48 * height - .28 * inward
+    v = inward - .72 * height
+    canopy = sky_noise(3 * u, 4 * v)
+    leaves = (.42 * canopy + .29 * sky_noise(13 * u, 17 * v)
+              + .19 * sky_noise(32 * u, 29 * v) + .10 * sky_noise(71 * u, 65 * v))
+    light = smooth(.54, .69, leaves)
+    edge = (smooth(-1.4, -1.15, along) * (1 - smooth(.22, .85, along))
+            * (1 - smooth(.42, 1.12, inward)) * (1 - smooth(.84, 1.28, height)))
+    return color + edge[..., None] * (light[..., None] * (55, 50, 31) - (9, 8, 6))
 
 
 def daylight_sky(x, y, z):
@@ -619,22 +633,22 @@ def furnishing_shadow(image, baseline, scale):
     return np.minimum(shadow, 1)
 
 
-def build_tulips(output):
-    # Keep the fine ceramic patterns at portrait resolution. Pack shadows with
-    # the flowers so they stay registered across the front/right cube seam.
-    with Image.open(STUDIES / "musicians-tulips.webp") as source:
-        pots = source.convert("RGBA")
-    left, _, right, bottom = pots.getchannel("A").point(lambda a: 255 if a >= 128 else 0).getbbox()
+def build_wall_layer(study, output, size, scale, *, ledge=False):
+    """Pack a sharp wall painting with its shadow, centred 128 px above the bottom."""
+    with Image.open(STUDIES / study) as source:
+        art = source.convert("RGBA")
+    left, _, right, bottom = art.getchannel("A").point(lambda a: 255 if a >= 128 else 0).getbbox()
     # MusiciansPerformance anchors the horizontal centre and a baseline
-    # 128 pixels above the bottom to the stone ledge.
-    layer = Image.new("RGBA", (1640, 1280))
+    # 128 pixels above the bottom to the ledge or floor.
+    layer = Image.new("RGBA", size)
     baseline = layer.height - 128
-    layer.paste(pots, ((layer.width - left - right) // 2, baseline - bottom))
-    shadow = furnishing_shadow(layer, baseline, COURTYARD[1] / .78)
+    layer.paste(art, ((layer.width - left - right) // 2, baseline - bottom))
+    shadow = furnishing_shadow(layer, baseline, scale)
     # The stone lip is narrow. Keep the shadow against the pot bases
     # instead of letting it spill down the carved face of the plinth.
-    rows = np.arange(layer.height)[:, None] - baseline
-    shadow *= 1 - smooth(0, 11, rows)
+    if ledge:
+        rows = np.arange(layer.height)[:, None] - baseline
+        shadow *= 1 - smooth(0, 11, rows)
     backing = Image.new("RGBA", layer.size, (43, 29, 18))
     backing.putalpha(Image.fromarray(np.uint8(np.rint(132 * shadow))))
     Image.alpha_composite(backing, layer).save(output, quality=97, method=6)
@@ -720,6 +734,15 @@ class Courtyard:
     def side_columns(self, z):
         along = (1 - z) / (1 - self.rear_z)
         return 1270 + (57 - 1270) * along, 200 + (1467 - 200) * along
+
+    @staticmethod
+    def left_base_u(u):
+        # Move the original portal and its carpeted steps together. Repeat the
+        # uninterrupted stone course to fill their old position. Use this same
+        # map on the first strip of paving so the threshold meets the floor.
+        blank = 756 + mirror(u - 57, 490)
+        portal = 572 + (u - 1030) * 1.25
+        return np.where(u < 864, blank, np.where(u < 1200, portal, u))
 
     def back_column(self, x):
         # Retain the registered rear floor contact from the original study.
@@ -831,22 +854,24 @@ class Courtyard:
         right_rows = [0, 57, 317, 399, 437, 838, CourtyardFloor.RIGHT_CONTACT]
         left_u, _ = self.side_columns(pz[left])
         left_v = np.interp(wall_v[left], left_levels, left_rows)
-        # The little lattice window extends past the rear column's axis in the
-        # study. Set its green panel inside the corner, clear of the stonework.
-        panel = smooth(458, 575, left_v) * (1 - smooth(740, 870, left_v))
-        left_u -= 52 * (1 - smooth(195, 395, left_u)) * panel
-        left_wall = sample(self.left, left_u, left_v)
-        green = smooth(2, 9, left_wall[:, 1] - left_wall[:, 0])
-        green *= smooth(453, 464, left_v) * (1 - smooth(866, 871, left_v))
-        # Keep the painted recess and both of its stone and cobalt jambs intact.
-        doorway = smooth(399, 406, left_u) * (1 - smooth(738, 746, left_u))
-        green *= 1 - doorway * smooth(502, 512, left_v)
-        lattice = smooth(43, 48, left_u) * (1 - smooth(134, 139, left_u))
-        lattice *= smooth(582, 587, left_v) * (1 - smooth(728, 733, left_v))
-        green *= 1 - lattice
-        left_light = sample(self.left_green_light, left_u, left_v - 440)
-        tiled_left = self.glaze.green(135 - focal * (1 - pz[left]), wall_v[left], left_light)
-        color[left] = blend(left_wall, tiled_left, green)
+        # Leave the arcade, supporting brackets and corner column registered.
+        # Only the green field, portal, window and skirting move below them.
+        base_u = self.left_base_u(left_u)
+        original = sample(self.left, left_u, left_v)
+        stone = sample(self.left, base_u, left_v)
+        light = sample(self.left_green_light, 904 + mirror(left_u, 290), left_v - 440)
+        tiles = self.glaze.green(135 - focal * (1 - pz[left]), wall_v[left], light)
+        lower = blend(tiles, stone, smooth(867, 872, left_v))
+        doorway = smooth(400, 405, base_u) * (1 - smooth(736, 741, base_u))
+        lower = blend(lower, stone, doorway * smooth(507, 512, left_v))
+        # The pierced window sits between the right cypress and the door.
+        window_u = 91 + (left_u - 792) * 1.4
+        window = smooth(44, 48, window_u) * (1 - smooth(135, 139, window_u))
+        window *= smooth(582, 587, left_v) * (1 - smooth(728, 733, left_v))
+        lower = blend(lower, sample(self.left, window_u, left_v), window)
+        field = smooth(478, 487, left_v) * (1 - smooth(1245, 1256, left_u))
+        color[left] = garden_light(blend(original, lower, field), pz[left], 0,
+                                   (CourtyardFloor.FRONT_CONTACT - wall_v[left]) / focal)
         _, right_u = self.side_columns(pz[right])
         right_v = np.interp(wall_v[right], right_levels, right_rows)
         # The right study ends just short of its fifth column. Complete its
@@ -870,8 +895,10 @@ class Courtyard:
                                      left_levels, left_rows, right_levels, right_rows)
 
         left_u, right_u = self.side_columns(pz[floor])
-        color[floor] = self.floor(px[floor], pz[floor], left_u, right_u,
+        color[floor] = self.floor(px[floor], pz[floor], self.left_base_u(left_u), right_u,
                                   self.back_column(px[floor]), self.pixel_step)
+        sun = floor & (px < self.left_x + 1.12)
+        color[sun] = garden_light(color[sun], pz[sun], px[sun] - self.left_x, 0)
         color[sky] = daylight_sky(x[sky], y[sky], z[sky])
         self.garden.draw(ray, color)
         self.fountain.draw(ray, color)
@@ -906,7 +933,10 @@ def main():
     if args.scene in ("chess", "both"):
         build(ChessRoom(), args.output / "museum_chess_room_cube.webp", args.size)
     if args.scene in ("courtyard", "both"):
-        build_tulips(args.output / "musicians_tulips.webp")
+        build_wall_layer("musicians-tulips.webp", args.output / "musicians_tulips.webp",
+                         (1640, 1280), COURTYARD[1] / .78, ledge=True)
+        build_wall_layer("musicians-wall-fountain.webp", args.output / "musicians_wall_fountain.webp",
+                         (1504, 1824), 1000)
         build(Courtyard(args.size), args.output / "musicians_courtyard_cube.webp", args.size, gutter=16)
 
 

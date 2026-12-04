@@ -152,6 +152,7 @@ internal class MusiciansPerformance(
     private val room: ImageBitmap, figures: ImageBitmap, pick: ImageBitmap, fret: ImageBitmap,
     private val tambourine: TambourinePlayer, score: String, private val fountain: CourtyardFountain,
     private val petals: CourtyardPetals, private val tulips: ImageBitmap,
+    private val wallFountain: ImageBitmap,
 ) {
     private val pose = Duet(score)
     private val parts = listOf(
@@ -170,13 +171,22 @@ internal class MusiciansPerformance(
     private val wall = PaintedPlane.study(courtyardEye.x, courtyardEye.y, COURTYARD_FOCAL)
     private val portrait = Rect(portraitInCourtyard, Size(musiciansCanvas.width * PORTRAIT_SCALE, musiciansCanvas.height * PORTRAIT_SCALE))
     // The wide elevation's ledge at (3440, 2970) is (2126, 2970) in this study.
-    // build_tulips centres the pots and leaves 128 px below their feet for shadow.
+    // build_wall_layer centres the pots and leaves 128 px below their feet for shadow.
     private val tulipScale = .78f * PORTRAIT_SCALE
     private val tulipBounds = Rect(
         Offset(2126f, 2970f) * PORTRAIT_SCALE -
             Offset(tulips.width / 2f, tulips.height - 128f) * tulipScale,
         Size(tulips.width * tulipScale, tulips.height * tulipScale),
     )
+    // Facing left, screen-right runs along +Z. The fountain stands at Z = -.67,
+    // just in front of the green wall (X = -1.64). Register its plinth to the
+    // same floor as the pool, at 1000 layer pixels per courtyard unit.
+    private val fountainWall = PaintedPlane.study(
+        cx = wallFountain.width / 2f + 670f,
+        cy = wallFountain.height - 128f - 1000f * (3154f - 2784f) / 1410f,
+        focal = 1580f, yaw = -PI.toFloat() / 2f,
+    )
+    private val fountainBounds = Rect(0f, 0f, wallFountain.width.toFloat(), wallFountain.height.toFloat())
     val focal get() = camera.focal
 
     fun draw(
@@ -193,6 +203,12 @@ internal class MusiciansPerformance(
             direction.x * walk, direction.y * walk,
         )
         camera.draw(this)
+        fountainWall.project(camera)
+        if (fountainWall.visible(fountainBounds, size)) withTransform({
+            transform(fountainWall.matrix)
+        }) {
+            drawImage(wallFountain)
+        }
         fountain.draw(this, camera, courtyardSeconds)
         wall.project(camera)
         // A small eye shift around the neck gives relief to the listeners against

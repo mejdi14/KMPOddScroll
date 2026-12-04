@@ -23,6 +23,7 @@ import kmpoddscroll.shared.generated.resources.musicians_tambourine_far_arm
 import kmpoddscroll.shared.generated.resources.musicians_tambourine_raised
 import kmpoddscroll.shared.generated.resources.musicians_tambourine_near_arm
 import kmpoddscroll.shared.generated.resources.musicians_tulips
+import kmpoddscroll.shared.generated.resources.musicians_wall_fountain
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -93,6 +94,7 @@ internal fun rememberMusiciansVisit(): MusiciansVisit {
                 withContext(Dispatchers.Default) { bytes.decodeToImageBitmap() }
             }
             val courtyard = load(Res.drawable.musicians_courtyard_cube)
+            val wallFountain = load(Res.drawable.musicians_wall_fountain)
             val tulips = load(Res.drawable.musicians_tulips)
             val balcony = load(Res.drawable.musicians_balcony)
             val petals = load(Res.drawable.musicians_petals)
@@ -112,7 +114,7 @@ internal fun rememberMusiciansVisit(): MusiciansVisit {
                 MusiciansPerformance(
                     courtyard.await(), BalconyAudience(balcony.await()), room.await(), figures.await(),
                     pick.await(), fret.await(), player, score, CourtyardFountain(pigeons.await()),
-                    CourtyardPetals(petals.await()), tulips.await(),
+                    CourtyardPetals(petals.await()), tulips.await(), wallFountain.await(),
                 )
             }
         }

@@ -81,8 +81,18 @@ layer pixel. The centre of the pot baseline sits on the stone ledge at
 
 The [marble bench, tulips and orange tree](../museum/studies/musicians-garden-bench.webp)
 remain on the right wall, clear of the stone window. The builder bakes that
-ImageGen study into the cube. Rebuild both the cube and the front flower layer
-with `python3 scripts/museum/build_room_cubes.py --scene courtyard`.
+ImageGen study into the cube.
+
+The green wall uses a second high-resolution layer for the [marble fountain,
+cypresses and tulips](../museum/studies/musicians-wall-fountain.webp). Built-in
+ImageGen adapted the upper courtyard reference to the narrower wall. The layer
+faces left at X = −1.58, centred at Z = −0.67, with 1000 pixels per scene unit.
+Its plinth shares the courtyard floor height. The builder moves the original
+door and carpeted steps together, sets the pierced window beside them, and
+projects the same sunlight across the wall and paving.
+
+Rebuild the cube and both transparent layers with
+`python3 scripts/museum/build_room_cubes.py --scene courtyard`.
 
 The side garden used this prompt.
 

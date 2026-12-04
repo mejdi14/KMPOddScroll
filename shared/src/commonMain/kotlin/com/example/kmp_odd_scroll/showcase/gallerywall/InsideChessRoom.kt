@@ -40,8 +40,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlin.math.abs
 
-// Bearings of the doorway and the pierced window on the courtyard’s long walls.
-private const val COURTYARD_DOOR_YAW = -1.80f
+// Bearings of the wall fountain and the pierced window on the courtyard’s long walls.
+private const val COURTYARD_FOUNTAIN_YAW = -1.97f
 private const val COURTYARD_WINDOW_YAW = 2.06f
 
 private suspend fun Animatable<Float, AnimationVector1D>.travelTo(target: Float, durationMs: Int) {
@@ -153,7 +153,8 @@ internal fun InsideChessRoom(
                 .semantics {
                     if (head != null) {
                         contentDescription = if (inCourtyard) {
-                            "Inside Two Musician Girls. Look left at the fountain. One pigeon drinks at the rim, " +
+                            "Inside Two Musician Girls. Look left at the marble fountain between two cypresses. " +
+                                "At the courtyard pool, one pigeon drinks at the rim, " +
                                 "and another flies between the rim and the upper bowl. Look up to see the balcony."
                         } else buildString {
                             append("Inside The Chess Players. ")
@@ -166,7 +167,7 @@ internal fun InsideChessRoom(
                         customActions = listOf(
                             CustomAccessibilityAction("Look forward") { head.aim(0f, head.forwardPitch); true },
                             CustomAccessibilityAction("Look left") {
-                                if (inCourtyard) head.aim(COURTYARD_DOOR_YAW, .08f) else head.aim(-head.yawLimit, head.forwardPitch)
+                                if (inCourtyard) head.aim(COURTYARD_FOUNTAIN_YAW, .24f) else head.aim(-head.yawLimit, head.forwardPitch)
                                 true
                             },
                             CustomAccessibilityAction("Look right") {
