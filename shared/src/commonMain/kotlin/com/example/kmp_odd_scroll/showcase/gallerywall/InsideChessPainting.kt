@@ -74,6 +74,8 @@ internal fun ChessPuzzle(
     content: @Composable (drawPieces: DrawScope.(ChessPiecePaint) -> Unit) -> Unit,
 ) {
     val men = remember(position) { position.paintOrder() }
+    val checkmate = remember(position) { GoldenCheckmate.from(position, men) }
+    val exit by rememberUpdatedState(onExit)
     val silhouettes = remember(picture) { ChessSilhouettes(picture.pieces) }
     var selected by remember(position) { mutableStateOf<Int?>(null) }
     var dragFoot by remember(position) { mutableStateOf<Offset?>(null) }
@@ -118,6 +120,12 @@ internal fun ChessPuzzle(
             if (motion.result === position) {
                 val timing = if (motion.hand == null) tween<Float>(480) else tween(1550, easing = LinearEasing)
                 motion.progress.animateTo(1f, timing)
+                // Only a newly completed move owns the exit. Reopening a finished
+                // board keeps the king down and leaves Reset available.
+                motion.finish?.let { finish ->
+                    finish.animateTo(1f, tween(CHECKMATE_MS, easing = LinearEasing))
+                    if (slide === motion) exit()
+                }
             }
             if (slide === motion) slide = null
         }
@@ -146,6 +154,7 @@ internal fun ChessPuzzle(
                 paint, men, if (whiteCanMove) selected else null,
                 if (whiteCanMove) targets else emptySet(), dragFoot,
                 slide = slide?.takeIf { playing && it.result === position },
+                checkmate = checkmate,
                 hintSquare = if (whiteCanMove && showHint && selected == hint?.from) hint?.to else null,
             )
         }
@@ -218,7 +227,7 @@ internal fun ChessPuzzle(
                     }
                 })
             val message = when {
-                slide?.moving?.piece?.side == ChessSide.BLACK -> "Black moves"
+                slide?.moving?.piece?.side == ChessSide.BLACK && !ended -> "Black moves"
                 position.turn == ChessSide.BLACK && !ended -> "Black to move"
                 whiteCanMove && showHint && hintText != null -> hintText
                 whiteCanMove && hint != null && atStart -> "White to mate in three"
@@ -231,7 +240,7 @@ internal fun ChessPuzzle(
                     selected = hint.from
                     showHint = true
                 }) else null,
-                onReset = if (atStart) null else ({
+                onReset = if (atStart || slide?.finish != null) null else ({
                     slide = null
                     move(position, ChessPosition.initial())
                 }),

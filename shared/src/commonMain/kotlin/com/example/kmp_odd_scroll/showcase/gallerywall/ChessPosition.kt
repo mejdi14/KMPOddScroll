@@ -128,10 +128,12 @@ internal class ChessPosition private constructor(
 
     private fun kingIsAttacked(side: ChessSide): Boolean {
         val king = squares.indexOfFirst { it?.side == side && it.kind == ChessKind.KING }
-        return squares.indices.any { from ->
-            val piece = squares[from]
-            piece != null && piece.side != side && attacks(from, king, piece)
-        }
+        return squares.indices.any { attacksKing(it, king) }
+    }
+
+    fun attacksKing(from: Int, king: Int): Boolean {
+        val piece = squares[from] ?: return false
+        return piece.side != squares[king]?.side && attacks(from, king, piece)
     }
 
     private fun attacks(from: Int, to: Int, piece: ChessPiece): Boolean {

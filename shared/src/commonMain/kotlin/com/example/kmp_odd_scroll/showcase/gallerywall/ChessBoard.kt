@@ -67,8 +67,9 @@ private fun crossing(column: Int, row: Int): Offset {
 
 // Corners of the board in the original photograph, in visual order.
 internal val paintedGridCorners = floatArrayOf(770f, 866f, 1131f, 866f, 1154f, 1078f, 725f, 1084f)
-private val paintToGrid = Matrix().apply {
-    check(quadMatrix(paintedGridCorners, 8f, 8f, this))
+internal val gridToPaint = Matrix().apply { check(quadMatrix(paintedGridCorners, 8f, 8f, this)) }
+internal val paintToGrid = Matrix().apply {
+    setFrom(gridToPaint)
     invert()
 }
 
@@ -145,6 +146,7 @@ internal class PaintedSlide(
     val hand: ChessReplyHand?,
 ) {
     val progress = Animatable(0f)
+    val finish = if (result.status == ChessStatus.CHECKMATE) Animatable(0f) else null
     val after = result.paintOrder()
     val destinationScale = moving.scaleAt(destination.square)
 }
@@ -157,6 +159,7 @@ internal fun DrawScope.drawChessPieces(
     dragFoot: Offset? = null,
     slide: PaintedSlide? = null,
     hintSquare: Int? = null,
+    checkmate: GoldenCheckmate? = null,
 ) {
     if (selected != null) {
         drawPath(boardSquares[selected].outline, Color(0xFFC5E5CB), style = Stroke(2f))
@@ -166,8 +169,10 @@ internal fun DrawScope.drawChessPieces(
             drawPath(boardSquares[square].outline, Color(0xA5EFE6C0), style = Stroke(1.2f))
         }
     }
-    if (slide != null) {
+    if (slide != null && (checkmate == null || slide.progress.value < 1f)) {
         drawPaintedSlide(atlas, slide)
+    } else if (checkmate != null) {
+        checkmate.draw(this, atlas, slide?.finish?.value ?: 1f)
     } else {
         for (man in men) {
             if (man.square != selected || dragFoot == null) man.draw(this, atlas, man.foot)
@@ -254,6 +259,7 @@ internal fun DrawScope.drawChessFrame(picture: ScenePicture, position: ChessPosi
         scale(chessPhotoInFrame.width / PHOTO_W, chessPhotoInFrame.height / PHOTO_H, Offset.Zero)
     }) {
         drawChessPlate(picture, position)
-        drawChessPieces(ChessPiecePaint(picture.pieces), position.paintOrder())
+        val men = position.paintOrder()
+        drawChessPieces(ChessPiecePaint(picture.pieces), men, checkmate = GoldenCheckmate.from(position, men))
     }
 }
