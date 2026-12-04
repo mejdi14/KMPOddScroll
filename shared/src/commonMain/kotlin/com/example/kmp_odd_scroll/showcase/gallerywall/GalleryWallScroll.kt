@@ -635,7 +635,7 @@ fun GalleryWallScroll(
                 Modifier.align(Alignment.BottomEnd).padding(end = HUD_SIDE, bottom = HUD_BOTTOM), state::inspect)
         }
         if (insideStudio && chessEntry == null) {
-            PaintingAction(enter.chessTarget, "Inspect The Chess Players", activate = {
+            PaintingTapHint(enter.chessTarget, "Inspect The Chess Players", activate = {
                 enter.chessFrame?.let(::enterChess)
             })
         }

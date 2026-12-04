@@ -105,11 +105,11 @@ internal fun PaintingTapHint(target: PaintingTarget, label: String, activate: ()
 }
 
 @Composable
-internal fun PaintingAction(
+private fun PaintingAction(
     target: PaintingTarget,
     label: String,
     activate: () -> Unit,
-    content: @Composable () -> Unit = {},
+    content: @Composable () -> Unit,
 ) {
     AnimatedVisibility(
         visible = target.visible,
