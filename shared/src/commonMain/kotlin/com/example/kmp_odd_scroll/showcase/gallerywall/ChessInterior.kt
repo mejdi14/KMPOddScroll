@@ -45,6 +45,9 @@ private val photoBounds = Rect(0f, 0f, PHOTO_W, PHOTO_H)
 private val forwardView = Offset(960f, 300f)
 private val boardArea = Rect(697f, 812f, 1179f, 1129f)
 
+internal fun focusedBoardWidth(width: Float, height: Float): Float =
+    minOf(width * .89f, height * .67f * boardArea.width / boardArea.height)
+
 // The gilt frame's inner corners projected onto the right-facing wall study.
 private const val WALL_FOCAL = 1000f
 private val wallYaw = (PI / 2).toFloat()
@@ -153,7 +156,7 @@ internal class ChessInterior(private val views: ChessRoomViews) {
             val target = if (portrait) musicFrame.center else boardArea.center
             val destination = if (portrait) study.center else size.center + Offset(0f, .04f * size.height)
             val closeFocal = if (portrait) WALL_FOCAL * study.width / musicFrame.width
-                else FRONT_FOCAL * minOf(size.width * .89f / boardArea.width, size.height * .67f / boardArea.height)
+                else FRONT_FOCAL * focusedBoardWidth(size.width, size.height) / boardArea.width
             plane.project(camera)
             val from = plane.matrix.map(target)
             camera.place(Offset.Zero, focal * (closeFocal / focal).pow(approach),

@@ -7,8 +7,16 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
@@ -22,9 +30,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.isSpecified
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -33,8 +44,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.kmp_odd_scroll.showcase.gallerywall.inspection.InspectionAction
 import kotlinx.coroutines.delay
 
 private val Table = Color(0xFF241B16)
@@ -204,23 +217,72 @@ internal fun ChessPuzzle(
                         }
                     }
                 })
-            val captionText = when {
+            val message = when {
                 slide?.moving?.piece?.side == ChessSide.BLACK -> "Black moves"
                 position.turn == ChessSide.BLACK && !ended -> "Black to move"
                 whiteCanMove && showHint && hintText != null -> hintText
-                whiteCanMove && hint != null -> if (atStart) "White to mate in three · Hint" else "$status · Hint"
+                whiteCanMove && hint != null && atStart -> "White to mate in three"
                 else -> status
             }
-            ChessCaption(captionText, Modifier.align(Alignment.TopCenter).padding(top = 16.dp),
-                if (whiteCanMove && hint != null) ({
+            ChessControls(
+                message = message,
+                onExit = onExit,
+                onHint = if (whiteCanMove && hint != null) ({
                     selected = hint.from
                     showHint = true
-                }) else null)
-            ChessCaption("‹  Chess room", Modifier.align(Alignment.BottomStart).padding(16.dp), onExit)
-            if (!atStart) {
-                ChessCaption("Reset puzzle", Modifier.align(Alignment.BottomEnd).padding(16.dp)) {
+                }) else null,
+                onReset = if (atStart) null else ({
                     slide = null
                     move(position, ChessPosition.initial())
+                }),
+            )
+        }
+    }
+}
+
+@Composable
+private fun ChessControls(
+    message: String,
+    onExit: () -> Unit,
+    onHint: (() -> Unit)?,
+    onReset: (() -> Unit)?,
+) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val safe = WindowInsets.safeDrawing.asPaddingValues()
+        val direction = LocalLayoutDirection.current
+        val start = safe.calculateStartPadding(direction)
+        val end = safe.calculateEndPadding(direction)
+        val width = (maxWidth - start - end).coerceAtLeast(0.dp)
+        val inset = (width * .025f).coerceIn(12.dp, 36.dp)
+        val rail = (width * .14f).coerceIn(102.dp, 156.dp).coerceAtMost(width * .4f)
+        // The camera frames the board in the full viewport, including the system insets.
+        val boardWidth = focusedBoardWidth(maxWidth.value, maxHeight.value).dp
+        val besideBoard = (maxWidth - boardWidth) / 2 >= rail + inset + maxOf(start, end)
+        val shade = Color.Black.copy(alpha = .66f)
+        val stops = arrayOf(0f to shade, .24f to Color.Transparent, .76f to Color.Transparent, 1f to shade)
+        val backdrop = if (besideBoard) Brush.horizontalGradient(*stops) else Brush.verticalGradient(*stops)
+        Box(Modifier.fillMaxSize().background(backdrop).padding(safe).padding(horizontal = inset, vertical = 8.dp)) {
+            Box(Modifier.align(if (besideBoard) Alignment.CenterStart else Alignment.TopStart).width(rail)) {
+                InspectionAction("Chess room", "←", false, color = Color.White, onClick = onExit)
+            }
+            BasicText(
+                message,
+                Modifier.align(Alignment.TopEnd).widthIn(max = width * .48f).padding(top = 10.dp),
+                style = TextStyle(
+                    color = Color.White, fontFamily = FontFamily.Serif, fontStyle = FontStyle.Italic,
+                    fontSize = if (width < 600.dp) 16.sp else 22.sp, textAlign = TextAlign.End,
+                    shadow = Shadow(Color.Black, Offset.Zero, 6f),
+                ),
+            )
+            if (onHint != null) {
+                val placement = if (besideBoard) Alignment.CenterEnd else Alignment.BottomStart
+                Box(Modifier.align(placement).width(rail)) {
+                    InspectionAction("Hint", "hint", besideBoard, color = Color.White, onClick = onHint)
+                }
+            }
+            if (onReset != null) {
+                Box(Modifier.align(Alignment.BottomEnd).width(rail)) {
+                    InspectionAction("Reset", "↺", true, color = Color.White, onClick = onReset)
                 }
             }
         }

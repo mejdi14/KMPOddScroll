@@ -224,9 +224,7 @@ internal fun InsideChessRoom(
             }
         }
         if (exploring) {
-            val caption = Modifier.align(Alignment.TopCenter).padding(16.dp)
-            if (musicTarget.visible) ChessCaption("Two Musician Girls · Osman Hamdi Bey", caption)
-            else if (!hasLooked) ChessCaption("Drag to look around", caption)
+            if (!hasLooked && !musicTarget.visible) ChessCaption("Drag to look around", Modifier.align(Alignment.TopCenter).padding(16.dp))
             ChessCaption("‹  Studio", Modifier.align(Alignment.BottomStart).padding(16.dp)) { leaving = true }
             PaintingTapHint(musicTarget, "Inspect Two Musician Girls", ::enterCourtyard)
             PaintingTapHint(boardTarget, "Play chess") { playBoard() }

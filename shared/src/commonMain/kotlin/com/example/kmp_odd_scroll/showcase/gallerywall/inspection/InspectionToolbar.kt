@@ -211,6 +211,11 @@ private fun ActionGlyph(mark: String, color: Color) {
                 if (clockwise) glyphPath(color, 13, 3, 13, 6, 10, 6)
                 else glyphPath(color, 3, 13, 3, 10, 6, 10)
             }
+            "hint" -> {
+                glyphCircle(color, 8, 6, 4f)
+                glyphPath(color, 6, 10, 6, 12, 10, 12, 10, 10)
+                glyphPath(color, 7, 14, 9, 14)
+            }
             "›" -> glyphPath(color, 6, 4, 10, 8, 6, 12)
         }
     }
