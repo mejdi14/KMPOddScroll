@@ -448,6 +448,7 @@ fun GalleryWallScroll(
     val enter = remember { EnterPainting() }
     var chessEntry by remember(state) { mutableStateOf<List<Offset>?>(null) }
     val chessOpen = chessEntry != null
+    val chessFocus = remember(chessEntry) { Animatable(0f) }
     val chessTravel = remember(chessEntry) { Animatable(0f) }
     val studioFocus = rememberPaintingFocus()
     val chessProjection = remember(viewport) { PaintingEntry.chess(viewport) }
@@ -459,7 +460,7 @@ fun GalleryWallScroll(
                 state.scene?.chessPicture != null && state.scene?.chessRoom != null
         }
     }
-    fun enterChess(corners: List<Offset>) {
+    fun inspectChess(corners: List<Offset>) {
         if (insideStudio && chessEntry == null && viewport.width > 0 && viewport.height > 0) {
             chessEntry = corners.map { Offset(it.x / viewport.width, it.y / viewport.height) }
         }
@@ -541,7 +542,7 @@ fun GalleryWallScroll(
                         if (state.looking) {
                             val frameHit = if (insideStudio && !dragging) enter.hitChessFrame(down.position) else null
                             if (frameHit != null) {
-                                enterChess(frameHit)
+                                inspectChess(frameHit)
                             } else if (!dragging && (exitLabel == null || state.canInspect)) {
                                 if (state.inspected && !state.inside) state.uninspect() else state.leave()
                             }
@@ -614,7 +615,8 @@ fun GalleryWallScroll(
                 }
             }
             val entry = chessEntry
-            if (entry == null) drawStudio() else chessProjection.drawOuter(this, entry, chessTravel.value, studioFocus, drawStudio)
+            if (entry == null) drawStudio()
+            else if (veil(chessTravel.value) < 1f) chessProjection.drawOuter(this, entry, chessFocus.value, studioFocus, drawStudio)
         }
 
         if (lookLabel != null) {
@@ -636,7 +638,7 @@ fun GalleryWallScroll(
         }
         if (insideStudio && chessEntry == null) {
             PaintingTapHint(enter.chessTarget, "Inspect The Chess Players", activate = {
-                enter.chessFrame?.let(::enterChess)
+                enter.chessFrame?.let(::inspectChess)
             })
         }
         if (state.showingInspection) CompositionLocalProvider(
@@ -660,7 +662,7 @@ fun GalleryWallScroll(
                 if (current) chessPosition = to
                 current
             }
-            InsideChessRoom(chessRoom, picture, chessTravel, chessPosition, play) { chessEntry = null }
+            InsideChessRoom(chessRoom, picture, chessProjection, chessFocus, chessTravel, chessPosition, play) { chessEntry = null }
         }
     }
 }

@@ -5,11 +5,21 @@ import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -25,7 +35,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.backhandler.BackHandler
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.isSpecified
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
@@ -33,12 +47,16 @@ import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.kmp_odd_scroll.showcase.internal.smoothstep
+import kotlin.math.abs
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
-import kotlin.math.abs
 
 // Bearings of the wall fountain and the pierced window on the courtyard’s long walls.
 private const val COURTYARD_FOUNTAIN_YAW = -1.97f
@@ -50,11 +68,19 @@ private suspend fun Animatable<Float, AnimationVector1D>.travelTo(target: Float,
     }
 }
 
+private enum class ChessDestination { Studio, Inspection, Room }
+
+private const val INSPECT_MS = 1050
+private const val ENTER_MS = 2600
+private const val EXIT_MS = 1600
+
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 internal fun InsideChessRoom(
     views: ChessRoomViews,
     picture: ScenePicture,
+    chessEntry: PaintingEntry,
+    chessFocus: Animatable<Float, AnimationVector1D>,
     travel: Animatable<Float, AnimationVector1D>,
     position: ChessPosition,
     onMove: (ChessPosition, ChessPosition) -> Boolean,
@@ -66,7 +92,8 @@ internal fun InsideChessRoom(
     val portraitFocus = remember { Animatable(0f) }
     val courtyardTravel = remember { Animatable(0f) }
     val visit = rememberMusiciansVisit()
-    var leaving by remember { mutableStateOf(false) }
+    var destination by remember { mutableStateOf(ChessDestination.Inspection) }
+    var inspectingMusic by remember { mutableStateOf(false) }
     var atBoard by remember { mutableStateOf(false) }
     var boyVisible by remember { mutableStateOf(false) }
     var boyFrame by remember(position.whiteWon) { mutableIntStateOf(-1) }
@@ -75,13 +102,12 @@ internal fun InsideChessRoom(
     val balconyDiscovered by remember(visit) { derivedStateOf { visit.audienceSeconds >= 0.0 } }
     var hasLooked by remember { mutableStateOf(false) }
     var viewport by remember { mutableStateOf(IntSize.Zero) }
-    val chessEntry = remember(viewport) { PaintingEntry.chess(viewport) }
     val musicFocus = rememberPaintingFocus()
     val musicEntry = remember(viewport) {
         PaintingEntry.study(viewport, musiciansCanvas)
     }
     val exploring by remember(visit) {
-        derivedStateOf { travel.value == 1f && !leaving && !atBoard && !visit.inside &&
+        derivedStateOf { travel.value == 1f && destination == ChessDestination.Room && !inspectingMusic && !atBoard && !visit.inside &&
             boardFocus.value == 0f && portraitFocus.value == 0f }
     }
     val playing by remember { derivedStateOf { atBoard && boardFocus.value == 1f } }
@@ -92,12 +118,13 @@ internal fun InsideChessRoom(
         else -> null
     }
     val men = remember(position) { position.paintOrder() }
+    val studyPieces = remember(picture) { ChessPiecePaint(picture.pieces) }
     val silhouettes = remember(picture) { ChessSilhouettes(picture.pieces) }
 
-    fun enterCourtyard() {
+    fun inspectMusic() {
         if (!exploring) return
         gaze.hold()
-        visit.enter()
+        inspectingMusic = true
     }
 
     fun playBoard(tap: Offset? = null) {
@@ -113,9 +140,11 @@ internal fun InsideChessRoom(
 
     BackHandler {
         when {
-            visit.inside || portraitFocus.value > 0f -> visit.leave()
+            visit.inside || courtyardTravel.value > 0f -> visit.leave()
+            inspectingMusic || portraitFocus.value > 0f -> inspectingMusic = false
             atBoard || boardFocus.value > 0f -> atBoard = false
-            else -> leaving = true
+            destination == ChessDestination.Room -> destination = ChessDestination.Inspection
+            else -> destination = ChessDestination.Studio
         }
     }
     // Checkmate happens in the board close-up. Wait until the player can see the
@@ -129,22 +158,25 @@ internal fun InsideChessRoom(
         }
     }
     LaunchedEffect(gaze) { gaze.follow() }
-    LaunchedEffect(leaving) {
-        val destination = if (leaving) 0f else 1f
-        travel.animateTo(destination, tween(if (leaving) (1300 * travel.value).toInt() else 1700, easing = LinearEasing))
-        if (leaving) returnToStudio()
+    LaunchedEffect(destination) {
+        if (destination == ChessDestination.Room) {
+            travel.travelTo(1f, ENTER_MS)
+        } else {
+            travel.travelTo(0f, EXIT_MS)
+            chessFocus.travelTo(if (destination == ChessDestination.Inspection) 1f else 0f, INSPECT_MS)
+            if (destination == ChessDestination.Studio) returnToStudio()
+        }
     }
     LaunchedEffect(atBoard) {
         boardFocus.travelTo(if (atBoard) 1f else 0f, 1100)
     }
-    LaunchedEffect(visit, visit.inside) {
+    LaunchedEffect(visit, visit.inside, inspectingMusic) {
         if (visit.inside) {
-            portraitFocus.travelTo(1f, 1050)
             snapshotFlow { visit.performance }.first { it != null }
-            courtyardTravel.travelTo(1f, 2600)
+            courtyardTravel.travelTo(1f, ENTER_MS)
         } else {
-            courtyardTravel.travelTo(0f, 1600)
-            portraitFocus.travelTo(0f, 1050)
+            courtyardTravel.travelTo(0f, EXIT_MS)
+            portraitFocus.travelTo(if (inspectingMusic) 1f else 0f, INSPECT_MS)
         }
     }
 
@@ -165,7 +197,7 @@ internal fun InsideChessRoom(
                                 append("Both girls look at you. The left girl scowls and the right girl smiles. ")
                                 append("The boy outside the left window raises both hands to cheer. ")
                             }
-                            append("Look around, play chess or enter the music painting on the right wall.")
+                            append("Look around, play chess or inspect the music painting on the right wall.")
                         }
                         customActions = listOf(
                             CustomAccessibilityAction("Look forward") { head.aim(0f, head.forwardPitch); true },
@@ -184,7 +216,7 @@ internal fun InsideChessRoom(
                 }
                 .pointerInput(exploring, position) {
                     if (exploring) detectTapGestures { point ->
-                        if (room.hitsMusic(point)) enterCourtyard()
+                        if (room.hitsMusic(point)) inspectMusic()
                         else if (boardTarget.visible && (point - boardTarget.center).getDistance() <= 24.dp.toPx()) playBoard()
                         else playBoard(point)
                     }
@@ -212,7 +244,18 @@ internal fun InsideChessRoom(
                 }) {
                 if (viewport == IntSize.Zero) return@Canvas
                 val depth = courtyardTravel.value
-                if (depth < 1f) chessEntry.draw(this, travel.value) { photo, walk ->
+                // Replace the small studio texture with the full painting at inspection distance.
+                if (chessFocus.value == 1f && paintingReveal(travel.value) < 1f) {
+                    val photo = chessEntry.photo
+                    withTransform({
+                        translate(photo.left, photo.top)
+                        scale(photo.width / PHOTO_W, photo.height / PHOTO_H, Offset.Zero)
+                    }) {
+                        drawChessPlate(picture, position)
+                        drawPieces(studyPieces)
+                    }
+                }
+                if (depth < 1f) chessEntry.stepFromStudy(this, travel.value) { photo, walk ->
                     val board = smoothstep(0f, 1f, boardFocus.value)
                     val portrait = smoothstep(0f, 1f, portraitFocus.value)
                     room.place(size, photo, walk, gaze.direction, board, portrait, musicEntry.photo)
@@ -221,23 +264,98 @@ internal fun InsideChessRoom(
                     boardTarget.place(room.boardCenter(size))
                     musicTarget.place(room.musicCenter(size))
                 }
-                musicEntry.stepFromStudy(this, depth, views.musicians) { photo, walk ->
+                musicEntry.stepFromStudy(this, depth) { photo, walk ->
                     visit.performance?.draw(this, photo, walk, visit.seconds, visit.courtyardSeconds,
                         visit.gaze.direction, visit.audienceSeconds, visit.tossSeconds)
                 }
             }
         }
+        val inspectingChess by remember {
+            derivedStateOf { destination == ChessDestination.Inspection && chessFocus.value == 1f && travel.value == 0f }
+        }
+        val musicReady by remember(visit) {
+            derivedStateOf { inspectingMusic && !visit.inside && portraitFocus.value == 1f && courtyardTravel.value == 0f }
+        }
+        if (inspectingChess) {
+            PaintingStudy(chessEntry.studyFrame,
+                title = "The Chess Players, 1929",
+                artist = "John Lavery",
+                collection = "Tate",
+                dismiss = { destination = ChessDestination.Studio },
+                stepIn = { destination = ChessDestination.Room })
+        }
+        if (musicReady) {
+            PaintingStudy(musicEntry.studyFrame,
+                title = "Two Musician Girls, 1880",
+                artist = "Osman Hamdi Bey",
+                collection = "Suna and İnan Kıraç Foundation · Pera Museum",
+                dismiss = { inspectingMusic = false }, stepIn = visit::enter)
+        }
         if (exploring) {
             if (!hasLooked && !musicTarget.visible) ChessCaption("Drag to look around", Modifier.align(Alignment.TopCenter).padding(16.dp))
-            ChessCaption("‹  Studio", Modifier.align(Alignment.BottomStart).padding(16.dp)) { leaving = true }
-            PaintingTapHint(musicTarget, "Inspect Two Musician Girls", ::enterCourtyard)
+            ChessCaption("‹  Studio", Modifier.align(Alignment.BottomStart).padding(16.dp)) {
+                destination = ChessDestination.Studio
+            }
+            PaintingTapHint(musicTarget, "Inspect Two Musician Girls", ::inspectMusic)
             PaintingTapHint(boardTarget, "Play chess") { playBoard() }
         }
         if (visit.inside) {
             val caption = Modifier.align(Alignment.TopCenter).padding(16.dp)
             if (visit.performance == null) ChessCaption("Loading courtyard…", caption)
             else if (inCourtyard && !balconyDiscovered) ChessCaption("Drag sideways to explore or down to look up", caption)
-            ChessCaption("‹  Chess room", Modifier.align(Alignment.BottomStart).padding(16.dp), visit::leave)
+            ChessCaption("‹  Chess room", Modifier.align(Alignment.BottomStart).padding(16.dp)) {
+                visit.leave()
+                inspectingMusic = false
+            }
+        }
+    }
+}
+
+@Composable
+private fun PaintingStudy(
+    frame: Rect,
+    title: String,
+    artist: String,
+    collection: String,
+    dismiss: () -> Unit,
+    stepIn: () -> Unit,
+) {
+    Box(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize().pointerInput(frame) {
+            detectTapGestures { if (it !in frame) dismiss() }
+        })
+        BoxWithConstraints(
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xD913100E), Color(0xF013100E))))
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
+                .padding(start = 20.dp, end = 20.dp, top = 28.dp, bottom = 12.dp),
+        ) {
+            val stacked = maxWidth < 500.dp
+
+            @Composable
+            fun Credits(modifier: Modifier) {
+                val style = TextStyle(color = Color(0xFFFFF4DF), fontFamily = FontFamily.Serif, textAlign = TextAlign.Center)
+                Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+                    BasicText(title, style = style.copy(fontSize = 21.sp))
+                    val credit = if (stacked) "$artist\n$collection" else "$artist  ·  $collection"
+                    BasicText(credit, Modifier.padding(top = 3.dp),
+                        style = style.copy(fontSize = 14.sp, lineHeight = 19.sp, color = Color(0xFFE0D5C3)))
+                }
+            }
+
+            if (stacked) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Credits(Modifier.padding(bottom = 16.dp))
+                    Box(Modifier.fillMaxWidth()) {
+                        ChessCaption("Exit", Modifier.align(Alignment.CenterStart), dismiss)
+                        ChessCaption("Step in", Modifier.align(Alignment.CenterEnd), stepIn)
+                    }
+                }
+            } else {
+                Credits(Modifier.align(Alignment.Center).padding(horizontal = 124.dp))
+                ChessCaption("Exit", Modifier.align(Alignment.CenterStart), dismiss)
+                ChessCaption("Step in", Modifier.align(Alignment.CenterEnd), stepIn)
+            }
         }
     }
 }

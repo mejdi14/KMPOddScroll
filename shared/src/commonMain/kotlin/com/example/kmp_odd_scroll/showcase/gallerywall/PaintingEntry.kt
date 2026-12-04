@@ -4,7 +4,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Matrix
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -14,10 +14,6 @@ import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.unit.IntSize
 import com.example.kmp_odd_scroll.showcase.internal.lerp
 import com.example.kmp_odd_scroll.showcase.internal.smoothstep
-
-private const val APPROACH_END = 0.43f
-private const val REVEAL_END = 0.53f
-private const val THROUGH_FRAME = 0.85f
 
 /** Moves the outer room and its frame together, then reveals the room through the opening. */
 internal class PaintingEntry private constructor(
@@ -50,22 +46,19 @@ internal class PaintingEntry private constructor(
         center.x - image.width * scale / 2f, center.y - image.height * scale / 2f,
         center.x + image.width * scale / 2f, center.y + image.height * scale / 2f,
     )
-    private val throughScale = if (scale > 0f) maxOf(width / photo.width, height / photo.height) * 1.12f else 1f
+    val studyFrame = Rect(
+        photo.left - aperture.left * photo.width / aperture.width,
+        photo.top - aperture.top * photo.height / aperture.height,
+        photo.right + (frame.width - aperture.right) * photo.width / aperture.width,
+        photo.bottom + (frame.height - aperture.bottom) * photo.height / aperture.height,
+    )
     private val quad = FloatArray(8)
     private val fromFrame = Matrix()
     private val toOpening = Matrix()
     private val outerTransform = Matrix()
     private val revealPaint = Paint()
 
-    fun opening(progress: Float): Rect {
-        val expansion = lerp(1f, throughScale, smoothstep(REVEAL_END, THROUGH_FRAME, progress))
-        val halfWidth = photo.width * expansion / 2f
-        val halfHeight = photo.height * expansion / 2f
-        return Rect(center.x - halfWidth, center.y - halfHeight, center.x + halfWidth, center.y + halfHeight)
-    }
-
     fun drawOuter(scope: DrawScope, entry: List<Offset>, progress: Float, focus: PaintingFocus, drawOuter: DrawScope.() -> Unit) {
-        if (progress >= THROUGH_FRAME) return
         if (progress <= 0f || scale <= 0f) {
             scope.drawOuter()
             return
@@ -80,15 +73,10 @@ internal class PaintingEntry private constructor(
         }
         fromFrame.invert()
 
-        val approach = smoothstep(0f, APPROACH_END, progress)
-        val opening = opening(progress)
-        val frameScaleX = opening.width / aperture.width
-        val frameScaleY = opening.height / aperture.height
-        val left = opening.left - aperture.left * frameScaleX
-        val top = opening.top - aperture.top * frameScaleY
+        val approach = smoothstep(0f, 1f, progress)
         for (i in entry.indices) {
-            val x = if (i == 0 || i == 3) left else left + frame.width * frameScaleX
-            val y = if (i < 2) top else top + frame.height * frameScaleY
+            val x = if (i == 0 || i == 3) studyFrame.left else studyFrame.right
+            val y = if (i < 2) studyFrame.top else studyFrame.bottom
             quad[2 * i] = lerp(quad[2 * i], x, approach)
             quad[2 * i + 1] = lerp(quad[2 * i + 1], y, approach)
         }
@@ -104,7 +92,7 @@ internal class PaintingEntry private constructor(
     }
 
     /** The gallery study stays still through the reveal. Its opening grows as the eye crosses the frame. */
-    fun stepFromStudy(scope: DrawScope, progress: Float, image: ImageBitmap, room: DrawScope.(Rect, Float) -> Unit) {
+    fun stepFromStudy(scope: DrawScope, progress: Float, room: DrawScope.(Rect, Float) -> Unit) {
         if (progress <= 0f || scale <= 0f) return
         if (progress >= 1f) {
             scope.room(photo, 1f)
@@ -116,29 +104,21 @@ internal class PaintingEntry private constructor(
         val halfHeight = photo.height / (2f * remaining)
         val reveal = paintingReveal(progress)
         with(scope) {
-            drawRect(Color(0xFF151310), alpha = veil(progress))
-            clipRect(center.x - halfWidth, center.y - halfHeight, center.x + halfWidth, center.y + halfHeight) {
-                room(photo, walk)
-                if (reveal < 1f) paintAt(image, photo, 1f - reveal)
+            // Keep the inspected artwork visible under the room during the crossfade.
+            clipRect(photo.left, photo.top, photo.right, photo.bottom, clipOp = ClipOp.Difference) {
+                drawRect(Color(0xFF151310), alpha = veil(progress))
             }
-        }
-    }
-
-    fun draw(scope: DrawScope, progress: Float, drawRoom: DrawScope.(photo: Rect, walk: Float) -> Unit) {
-        if (progress <= APPROACH_END || scale <= 0f) return
-        val bounds = opening(progress)
-        val reveal = smoothstep(APPROACH_END, REVEAL_END, progress)
-        val walk = smoothstep(REVEAL_END, 1f, progress)
-        scope.clipRect(bounds.left, bounds.top, bounds.right, bounds.bottom) {
-            if (reveal == 1f) {
-                drawRoom(photo, walk)
-            } else {
-                // Only blend while the two views are registered to the same opening.
-                drawIntoCanvas { canvas ->
-                    revealPaint.alpha = reveal
-                    canvas.saveLayer(bounds, revealPaint)
-                    drawRoom(photo, walk)
-                    canvas.restore()
+            if (reveal <= 0f) return
+            clipRect(center.x - halfWidth, center.y - halfHeight, center.x + halfWidth, center.y + halfHeight) {
+                if (reveal == 1f) {
+                    room(photo, walk)
+                } else {
+                    drawIntoCanvas { canvas ->
+                        revealPaint.alpha = reveal
+                        canvas.saveLayer(photo, revealPaint)
+                        room(photo, walk)
+                        canvas.restore()
+                    }
                 }
             }
         }
