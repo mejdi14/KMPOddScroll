@@ -90,9 +90,9 @@ private class BalconyFigures(atlas: ImageBitmap, val group: BalconyGroup) {
     private val joints = mesh.points.map { Joint(it) }
     private val cuff = arm?.let { Joint(it.wave.cuff) }
 
-    fun draw(scope: DrawScope, elapsed: Double, lookShift: Offset) {
+    fun draw(scope: DrawScope, elapsed: Double, tossSeconds: Double, lookShift: Offset) {
         val wake = smoothstep(0f, .85f, elapsed.toFloat())
-        val pose = toss?.pose(toss.timeFromRelease(elapsed))
+        val pose = toss?.pose(toss.timeFromRelease(tossSeconds))
         val idle = wake * (1f - .85f * (pose?.attention ?: 0f))
         for (listener in listeners) listener.update(elapsed, idle)
         val handShift = lookShift * THROW_HAND_RELIEF
@@ -113,10 +113,10 @@ private class BalconyFigures(atlas: ImageBitmap, val group: BalconyGroup) {
 internal class BalconyAudience(atlas: ImageBitmap) {
     private val groups = BalconyGroup.entries.map { BalconyFigures(atlas, it) }
 
-    fun draw(scope: DrawScope, wall: PaintedPlane, elapsed: Double, lookShift: Offset) {
+    fun draw(scope: DrawScope, wall: PaintedPlane, elapsed: Double, tossSeconds: Double, lookShift: Offset) {
         scope.withTransform({ transform(wall.matrix) }) {
             for (figures in groups) {
-                if (wall.visible(figures.group.bounds, size)) figures.draw(this, elapsed, lookShift)
+                if (wall.visible(figures.group.bounds, size)) figures.draw(this, elapsed, tossSeconds, lookShift)
             }
         }
     }

@@ -216,7 +216,7 @@ internal class MusiciansPerformance(
         // A small eye shift around the neck gives relief to the listeners against
         // the fixed rail as the visitor turns. Held petals follow the same hand.
         val lookShift = Offset(-camera.sinYaw * camera.cosPitch, camera.sinPitch) * (COURTYARD_FOCAL * .045f * walk)
-        audience.draw(this, wall, audienceSeconds.coerceAtLeast(0.0), lookShift)
+        audience.draw(this, wall, audienceSeconds.coerceAtLeast(0.0), courtyardSeconds, lookShift)
         if (wall.visible(tulipBounds, size)) withTransform({
             transform(wall.matrix)
             translate(tulipBounds.left, tulipBounds.top)
@@ -235,7 +235,7 @@ internal class MusiciansPerformance(
             val rise = minOf(smoothstep(.84f, 2.11f, courtyardSeconds.toFloat()), smoothstep(0f, .94f, walk))
             tambourine.draw(this, rise, pose.beat, nearShoulder.displacement(pose, walk), farShoulder.displacement(pose, walk))
         }
-        if (audienceSeconds >= 0.0) petals.draw(this, wall, audienceSeconds, smoothstep(.25f, .85f, walk),
+        petals.draw(this, wall, courtyardSeconds, smoothstep(.25f, .85f, walk),
             lookShift * THROW_HAND_RELIEF)
     }
 }

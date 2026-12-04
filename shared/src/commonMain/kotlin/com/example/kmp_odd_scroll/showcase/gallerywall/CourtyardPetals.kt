@@ -32,39 +32,35 @@ internal class CourtyardPetals(private val atlas: ImageBitmap) {
         val sprite: IntOffset,
     )
 
-    private class Throw(val toss: BalconyToss, val petals: List<Petal>) {
-        val lastArrival = petals.maxOf { it.slipTime + it.fallTime }
-    }
+    private class Throw(val toss: BalconyToss, val start: Double, val petals: List<Petal>)
 
     // Three shades down the sheet, three silhouettes across. Cycle shades first.
     private val cell = atlas.width / 3
     private val cellSize = IntSize(cell, cell)
     private val topLeft = IntOffset(-cell / 2, -cell / 2)
 
-    private val throws = listOf(
-        makeThrow(BalconyToss.Rose, seed = 427),
-        makeThrow(BalconyToss.Blue, seed = 631),
-    )
+    // Five handfuls total 72 petals per thrower, up 20% from 12 per handful.
+    private val counts = intArrayOf(14, 15, 14, 15, 14)
+    private val rounds = counts.size
+    private val throws = List(rounds) { round ->
+        listOf(
+            makeThrow(BalconyToss.Rose, round, seed = 427 + round),
+            makeThrow(BalconyToss.Blue, round, seed = 631 + round),
+        )
+    }.flatten()
 
-    /** Elapsed seconds are relative to the first look up at the balcony. */
+    /** Elapsed seconds are relative to the start of the performance. */
     fun draw(scope: DrawScope, gallery: PaintedPlane, elapsed: Double, opacity: Float, handShift: Offset) {
         if (opacity <= 0f) return
         for (throwing in throws) {
             val toss = throwing.toss
-            val sinceFirstWindup = elapsed - toss.releaseTime + TOSS_WINDUP
-            if (sinceFirstWindup < 0.0) continue
-            val time = toss.timeFromRelease(elapsed)
-            // The previous throw can still be settling during this windup.
-            val previousTime = time + TOSS_PERIOD.toFloat()
-            if (sinceFirstWindup >= TOSS_PERIOD && previousTime < throwing.lastArrival) {
-                for (petal in throwing.petals) {
-                    drawReleasedPetal(scope, gallery, petal, previousTime - petal.slipTime, opacity, handShift)
-                }
-            }
-
-            val pose = toss.petalPose(time)
-            // Replenish the basket during the approach, well before contact.
-            val heldAlpha = opacity * smoothstep(-TOSS_WINDUP.toFloat(), -2.15f, time)
+            val sinceWindup = elapsed - throwing.start + TOSS_WINDUP
+            if (sinceWindup < 0.0) continue
+            val time = (sinceWindup % (rounds * TOSS_PERIOD) - TOSS_WINDUP).toFloat()
+            if (time > TOSS_PERIOD) continue
+            val pose = toss.pose(time)
+            // Fade in the handful while the fingers are still in the basket.
+            val heldAlpha = opacity * smoothstep(-TOSS_WINDUP.toFloat(), -1.10f, time)
             for (petal in throwing.petals) {
                 if (time < petal.slipTime) {
                     val slot = toss.handPoint(petal.handfulOffset, pose) + handShift
@@ -128,12 +124,12 @@ internal class CourtyardPetals(private val atlas: ImageBitmap) {
         }
     }
 
-    private fun makeThrow(toss: BalconyToss, seed: Int): Throw {
+    private fun makeThrow(toss: BalconyToss, round: Int, seed: Int): Throw {
         val random = Random(seed)
-        val petals = List(9) { index ->
-            val sprinkle = toss == BalconyToss.Blue
-            val spacing = if (sprinkle) .044f else .019f
-            val slipTime = -.065f + index * spacing + random.nextFloat() * .016f
+        val count = counts[round]
+        val petals = List(count) { index ->
+            // Spread the handful across the wrist flick regardless of how many petals it holds.
+            val slipTime = -.075f + .105f * (index + random.nextFloat()) / count
             val column = index % 3 - 1
             val row = index / 3
             val slot = Offset(toss.direction * (column * 8f - row * 2f), -2f - row * 4f)
@@ -143,7 +139,7 @@ internal class CourtyardPetals(private val atlas: ImageBitmap) {
             val releaseVelocity = (toss.handPoint(slot, toss.pose(slipTime + sampleStep)) -
                 toss.handPoint(slot, toss.pose(slipTime - sampleStep))) / (2f * sampleStep)
             val fan = random.nextFloat()
-            val impulse = if (sprinkle) Offset(-12f - 52f * fan, 16f) else
+            val impulse = if (toss == BalconyToss.Blue) Offset(-48f - 98f * fan, -26f - random.nextFloat() * 65f) else
                 Offset(42f + 135f * fan, -35f - random.nextFloat() * 105f)
             Petal(
                 slipTime = slipTime,
@@ -164,6 +160,6 @@ internal class CourtyardPetals(private val atlas: ImageBitmap) {
                 sprite = IntOffset(index / 3 % 3 * cell, index % 3 * cell),
             )
         }
-        return Throw(toss, petals)
+        return Throw(toss, toss.releaseTime + round * TOSS_PERIOD, petals)
     }
 }

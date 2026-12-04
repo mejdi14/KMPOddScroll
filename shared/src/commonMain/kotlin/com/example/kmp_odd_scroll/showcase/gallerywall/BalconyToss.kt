@@ -8,14 +8,13 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 internal const val TOSS_PERIOD = 9.0
-internal const val TOSS_WINDUP = 2.5
-internal const val PETAL_PICKUP = -1.48f
+internal const val TOSS_WINDUP = 1.25
 
 internal enum class BalconyToss(
     val group: BalconyGroup, val direction: Float, val releaseTime: Double,
 ) {
-    Rose(BalconyGroup.Rose, 1f, 2.68),
-    Blue(BalconyGroup.Blue, -1f, 7.18);
+    Rose(BalconyGroup.Rose, 1f, TOSS_WINDUP),
+    Blue(BalconyGroup.Blue, -1f, TOSS_WINDUP + TOSS_PERIOD / 2);
 
     fun timeFromRelease(elapsed: Double): Float {
         val sinceWindup = elapsed - releaseTime + TOSS_WINDUP
@@ -26,11 +25,6 @@ internal enum class BalconyToss(
 
     fun pose(time: Float): ThrowPose =
         if (time > -TOSS_WINDUP && time < 1.85f) ThrowPose(this, time) else restingPose
-
-    private val pickupPose by lazy { pose(PETAL_PICKUP) }
-
-    // The handful waits among the painted flowers until the fingers touch it.
-    fun petalPose(time: Float): ThrowPose = if (time < PETAL_PICKUP) pickupPose else pose(time)
 
     fun handPoint(slot: Offset, pose: ThrowPose): Offset {
         val p = pose.hand + pose.turnSlot(slot)
@@ -69,11 +63,11 @@ private class Turn(private val pivot: Offset, angle: Float) {
     }
 }
 
-/** Reach, pause in the flowers, lift, then release. Both renderers use the same hand position. */
+/** Lift from the basket, flick the wrist, then return to the flowers. Both renderers use the same hand position. */
 internal class ThrowPose(toss: BalconyToss, time: Float) {
     private val rose = toss == BalconyToss.Rose
-    val attention = smoothstep(-2.5f, -1.95f, time) * (1f - smoothstep(.78f, 1.85f, time))
-    val reach = smoothstep(-2.5f, -1.56f, time) * (1f - smoothstep(-1.40f, -.31f, time))
+    val attention = smoothstep(-1.25f, -.85f, time) * (1f - smoothstep(.78f, 1.85f, time))
+    val reach = 1f - smoothstep(-1.10f, -.015f, time) * (1f - smoothstep(.46f, 1.80f, time))
     private val follow = smoothstep(.04f, .61f, time) * (1f - smoothstep(.91f, 1.85f, time))
     private val neck = Turn(if (rose) Offset(174f, 216f) else Offset(300f, 247f),
         (if (rose) .09f else -.08f) * reach + toss.direction * .052f * follow)
@@ -90,12 +84,12 @@ internal class ThrowPose(toss: BalconyToss, time: Float) {
     init {
         val load = smoothstep(-.71f, -.29f, time)
         val settle = 1f - smoothstep(.48f, 1.48f, time)
-        val cast = smoothstep(-.29f, if (rose) .16f else .42f, time)
+        val cast = smoothstep(-.29f, .14f, time)
         val swing = lerp(-load, 1f, cast) * settle
         val armAngle = if (rose) -.17f * swing else .47f - .57f * reach - .10f * swing
         val wristAngle = if (rose) -.13f * swing else -.16f * swing
-        // Extend past the basket before sprinkling, then draw the sleeve back.
-        extension = Offset(-66f, -6f) * (smoothstep(-1.22f, -.12f, time) *
+        // Finish extending just after the fingers open so the petals inherit the outward motion.
+        extension = Offset(-66f, -6f) * (smoothstep(-.62f, .09f, time) *
             (1f - smoothstep(.58f, 1.72f, time)))
         arm = Turn(if (rose) cuff else Offset(135f, 337f), armAngle)
         wrist = Turn(if (rose) Offset(355f, 193f) else Offset(87f, 333f), wristAngle)

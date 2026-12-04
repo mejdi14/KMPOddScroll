@@ -70,8 +70,7 @@ internal class MusiciansVisit(private val sound: MusiciansSound) {
                 val dt = (frame - previous) / 1e9
                 seconds = sound.positionSeconds() ?: (seconds + dt)
                 courtyardSeconds += dt
-                // The first glance upward wakes the women. In-flight petals
-                // continue their descent if the visitor turns back to the duet.
+                // The first glance wakes the listeners. Throws follow the performance clock.
                 if (audienceSeconds >= 0.0) audienceSeconds += dt
                 else if (gaze.direction.y > .35f) audienceSeconds = 0.0
                 previous = frame
