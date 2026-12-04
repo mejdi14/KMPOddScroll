@@ -154,8 +154,9 @@ internal fun InsideChessRoom(
                     if (head != null) {
                         contentDescription = if (inCourtyard) {
                             "Inside Two Musician Girls. Look left at the marble fountain between two cypresses. " +
-                                "At the courtyard pool, one pigeon drinks at the rim, " +
-                                "and another flies between the rim and the upper bowl. Look up to see the balcony."
+                                "At the courtyard pool, a golden-orange finch drinks at the rim. " +
+                                "A blue-and-yellow songbird flies between the opposite rim and the upper bowl. " +
+                                "Look up to see the balcony."
                         } else buildString {
                             append("Inside The Chess Players. ")
                             if (position.whiteWon) {
