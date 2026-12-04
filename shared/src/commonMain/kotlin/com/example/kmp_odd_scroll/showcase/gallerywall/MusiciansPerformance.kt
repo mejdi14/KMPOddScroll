@@ -167,7 +167,7 @@ internal class MusiciansPerformance(
         // opaque under the moving figures and leave the repaired join visible.
         PaintingBackdrop(canvas, canvas.deflate(16f), Rect(65f, 235f, 666f, 975f), Offset(727f, 39f))
     }
-    private val camera = PaintedRoomCamera(courtyard, gutter = 16)
+    private val camera = PaintedRoomCamera(courtyard)
     private val wall = PaintedPlane.study(courtyardEye.x, courtyardEye.y, COURTYARD_FOCAL)
     private val portrait = Rect(portraitInCourtyard, Size(musiciansCanvas.width * PORTRAIT_SCALE, musiciansCanvas.height * PORTRAIT_SCALE))
     // The wide elevation's ledge at (3440, 2970) is (2126, 2970) in this study.

@@ -144,14 +144,14 @@ internal class PaintedPlane private constructor(
 }
 
 /** Rectilinear camera shared by the environment, its animated paint and its hit surfaces. */
-internal class PaintedRoomCamera(private val atlas: ImageBitmap, private val gutter: Int = 0) {
+internal class PaintedRoomCamera(private val atlas: ImageBitmap) {
+    private val gutter = 16 // Matches build_room_cubes.py for both rooms.
     private val stride = atlas.width / 3
     private val side = stride - 2 * gutter
     private val faces = PaintedPlane.cubeFaces(side)
-    private val filterQuality = if (gutter == 0) FilterQuality.Medium else FilterQuality.Low
     // The gutter continues the same world rays onto both faces of each seam.
     // Leave its outermost texel for bilinear filtering at the edge of the atlas tile.
-    private val inset = if (gutter == 0) 0 else 1
+    private val inset = 1
     private val start = inset - gutter
     private val drawStart = IntOffset(start, start)
     private val tile = IntSize(stride - 2 * inset, stride - 2 * inset)
@@ -185,7 +185,7 @@ internal class PaintedRoomCamera(private val atlas: ImageBitmap, private val gut
             face.project(this)
             if (face.visible(bounds, scope.size)) scope.withTransform({ transform(face.matrix) }) {
                 drawImage(atlas, srcOffset = IntOffset(i % 3 * stride + inset, i / 3 * stride + inset),
-                    srcSize = tile, dstOffset = drawStart, dstSize = tile, filterQuality = filterQuality)
+                    srcSize = tile, dstOffset = drawStart, dstSize = tile, filterQuality = FilterQuality.Low)
             }
         }
     }

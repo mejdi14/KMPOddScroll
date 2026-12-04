@@ -980,7 +980,9 @@ def faces(size, gutter=0):
             (-one, -b, a), (a, one, b), (a, -one, -b))
 
 
-def build(scene, filename, size, gutter=0):
+def build(scene, filename, size):
+    # Both rooms use the same overlap in PaintedRoomCamera.
+    gutter = 16
     stride = size + 2 * gutter
     atlas = Image.new("RGB", (stride * 3, stride * 2))
     for index, ray in enumerate(faces(size, gutter)):
@@ -1003,7 +1005,7 @@ def main():
                          (1640, 1280), COURTYARD[1] / .78, ledge=True)
         build_wall_layer("musicians-wall-fountain.webp", args.output / "musicians_wall_fountain.webp",
                          (1504, 1824), 1000)
-        build(Courtyard(args.size), args.output / "musicians_courtyard_cube.webp", args.size, gutter=16)
+        build(Courtyard(args.size), args.output / "musicians_courtyard_cube.webp", args.size)
 
 
 if __name__ == "__main__":
