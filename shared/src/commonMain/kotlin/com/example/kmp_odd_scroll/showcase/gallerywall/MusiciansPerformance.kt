@@ -180,11 +180,12 @@ internal class MusiciansPerformance(
     )
     // Facing left, screen-right runs along +Z. The fountain stands at Z = -.67,
     // just in front of the green wall (X = -1.64). The pots meet the floor
-    // 36 px above the projecting step, at 1000 layer pixels per courtyard unit.
+    // 36 px above the projecting step. Scale around that contact point.
+    private val fountainPixelsPerUnit = 1000f / .70f
     private val fountainWall = PaintedPlane.study(
-        cx = wallFountain.width / 2f + 670f,
-        cy = wallFountain.height - 128f - 36f - 1000f * (3154f - 2784f) / 1410f,
-        focal = 1580f, yaw = -PI.toFloat() / 2f,
+        cx = wallFountain.width / 2f + .67f * fountainPixelsPerUnit,
+        cy = wallFountain.height - 128f - 36f - fountainPixelsPerUnit * (3154f - 2784f) / 1410f,
+        focal = 1.58f * fountainPixelsPerUnit, yaw = -PI.toFloat() / 2f,
     )
     private val fountainBounds = Rect(0f, 0f, wallFountain.width.toFloat(), wallFountain.height.toFloat())
     val focal get() = camera.focal

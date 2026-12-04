@@ -89,7 +89,7 @@ ImageGen adapted the upper courtyard reference to the narrower wall, then
 repainted the group using the front tulips as the style reference. The cypresses
 have fine sage and ochre foliage. The fountain repeats the turquoise floral
 motifs of the urns, with tulips and hyacinths in cobalt bowls below. The layer
-faces left at X = −1.58, centred at Z = −0.67, with 1000 pixels per scene unit.
+faces left at X = −1.58, centred at Z = −0.67, with 0.70 scene units per 1000 pixels.
 The later ImageGen pass used the courtyard pool as a reference for the recessed
 shell, projecting bowl and water reflections. The pots meet the floor 36 pixels
 above the front of the curved step. `CourtyardFountain` draws moving highlights,

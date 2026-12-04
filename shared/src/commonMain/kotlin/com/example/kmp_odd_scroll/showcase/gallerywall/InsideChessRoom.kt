@@ -167,7 +167,7 @@ internal fun InsideChessRoom(
                         customActions = listOf(
                             CustomAccessibilityAction("Look forward") { head.aim(0f, head.forwardPitch); true },
                             CustomAccessibilityAction("Look left") {
-                                if (inCourtyard) head.aim(COURTYARD_FOUNTAIN_YAW, .24f) else head.aim(-head.yawLimit, head.forwardPitch)
+                                if (inCourtyard) head.aim(COURTYARD_FOUNTAIN_YAW, .14f) else head.aim(-head.yawLimit, head.forwardPitch)
                                 true
                             },
                             CustomAccessibilityAction("Look right") {
