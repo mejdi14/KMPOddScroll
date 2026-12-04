@@ -51,6 +51,7 @@ internal fun focusedBoardWidth(width: Float, height: Float): Float =
 // The gilt frame's inner corners projected onto the right-facing wall study.
 private const val WALL_FOCAL = 1000f
 private val wallYaw = (PI / 2).toFloat()
+internal const val MUSIC_FRAME_BORDER = .11f
 private val musicFrame = Rect(-262.4f, -212.75f, -53.0f, 92.6f)
 internal val musicYaw = atan2(WALL_FOCAL, -musicFrame.center.x)
 
@@ -116,7 +117,7 @@ internal class ChessInterior(private val views: ChessRoomViews) {
     private var plateEdgeAlpha = 1f
     fun toPaint(point: Offset) = screenToPaint.map(point)
     val replyHand = ChessReplyHand(views.arm) { toPaint(Offset.Zero) }
-    private val musicOuterFrame = musicFrame.inflate(musicFrame.width * .11f)
+    private val musicOuterFrame = musicFrame.inflate(musicFrame.width * MUSIC_FRAME_BORDER)
     fun hitsMusic(point: Offset): Boolean {
         val pixel = screenToWall.map(point)
         return pixel in musicFrame && rightWall.inFront(pixel)

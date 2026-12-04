@@ -25,24 +25,26 @@ internal class PaintingEntry private constructor(
     private val frame: Size,
     private val aperture: Rect,
     image: Size,
-    private val scale: Float,
 ) {
     companion object {
         fun chess(viewport: IntSize) = PaintingEntry(
             viewport, chessFrameSize, chessPhotoInFrame, Size(PHOTO_W, PHOTO_H),
-            minOf(
-                .72f * viewport.width * chessPhotoInFrame.width / (chessFrameSize.width * PHOTO_W),
-                .58f * viewport.height * chessPhotoInFrame.height / (chessFrameSize.height * PHOTO_H),
-            ),
         )
-        fun study(viewport: IntSize, image: Size) = PaintingEntry(
-            viewport, image, Rect(Offset.Zero, image), image,
-            galleryStudyScale(viewport.width.toFloat(), viewport.height.toFloat(), image.width, image.height),
-        )
+
+        fun study(viewport: IntSize, image: Size): PaintingEntry {
+            val border = image.width * MUSIC_FRAME_BORDER
+            val aperture = Rect(Offset(border, border), image)
+            return PaintingEntry(viewport, aperture.inflate(border).size, aperture, image)
+        }
     }
 
     private val width = viewport.width.toFloat()
     private val height = viewport.height.toFloat()
+    // Fit the whole frame, including the moulding, at the same inspection distance.
+    private val scale = minOf(
+        .72f * width * aperture.width / (frame.width * image.width),
+        .58f * height * aperture.height / (frame.height * image.height),
+    )
     private val center = Offset(width / 2f, height / 2f)
     val photo = Rect(
         center.x - image.width * scale / 2f, center.y - image.height * scale / 2f,
