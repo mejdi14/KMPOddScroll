@@ -71,7 +71,7 @@ internal fun InsideChessRoom(
     var boyVisible by remember { mutableStateOf(false) }
     var boyFrame by remember(position.whiteWon) { mutableIntStateOf(-1) }
     var boardVisible by remember { mutableStateOf(false) }
-    var portraitVisible by remember { mutableStateOf(false) }
+    val musicTarget = remember(room) { PaintingTarget() }
     val balconyDiscovered by remember(visit) { derivedStateOf { visit.audienceSeconds >= 0.0 } }
     var hasLooked by remember { mutableStateOf(false) }
     var viewport by remember { mutableStateOf(IntSize.Zero) }
@@ -213,7 +213,7 @@ internal fun InsideChessRoom(
                     room.draw(this, picture, position, board, portrait, boyFrame, drawPieces)
                     boyVisible = exploring && room.seesBoy(size)
                     boardVisible = room.seesBoard(size)
-                    portraitVisible = room.seesMusic(size)
+                    musicTarget.place(room.musicCenter(size))
                 }
                 musicEntry.stepFromStudy(this, depth, views.musicians) { photo, walk ->
                     visit.performance?.draw(this, photo, walk, visit.seconds, visit.courtyardSeconds,
@@ -223,12 +223,12 @@ internal fun InsideChessRoom(
         }
         if (exploring) {
             val caption = Modifier.align(Alignment.TopCenter).padding(16.dp)
-            if (portraitVisible) ChessCaption("Two Musician Girls · Osman Hamdi Bey", caption)
+            if (musicTarget.visible) ChessCaption("Two Musician Girls · Osman Hamdi Bey", caption)
             else if (!hasLooked) ChessCaption("Drag to look around", caption)
             ChessCaption("‹  Studio", Modifier.align(Alignment.BottomStart).padding(16.dp)) { leaving = true }
             val action = Modifier.align(Alignment.BottomEnd).padding(16.dp)
-            if (portraitVisible) ChessCaption("Step inside", action, ::enterCourtyard)
-            else if (boardVisible) ChessCaption("Play chess", action) { playBoard() }
+            PaintingTapHint(musicTarget, "Inspect Two Musician Girls", ::enterCourtyard)
+            if (!musicTarget.visible && boardVisible) ChessCaption("Play chess", action) { playBoard() }
         }
         if (visit.inside) {
             val caption = Modifier.align(Alignment.TopCenter).padding(16.dp)

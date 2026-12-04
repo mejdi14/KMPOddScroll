@@ -634,8 +634,9 @@ fun GalleryWallScroll(
                 Modifier.align(Alignment.BottomEnd).padding(end = HUD_SIDE, bottom = HUD_BOTTOM), state::inspect)
         }
         if (insideStudio && chessEntry == null) {
-            ChessEntryPrompt(enter.chessFrameVisible,
-                Modifier.align(Alignment.BottomCenter).padding(bottom = HUD_BOTTOM + 54.dp)) {
+            if (!enter.chessTarget.visible) ChessCaption("Look between the windows for the chess painting",
+                Modifier.align(Alignment.BottomCenter).padding(bottom = HUD_BOTTOM + 54.dp).padding(horizontal = 12.dp))
+            PaintingTapHint(enter.chessTarget, "Inspect The Chess Players") {
                 enter.chessFrame?.let(::enterChess)
             }
         }

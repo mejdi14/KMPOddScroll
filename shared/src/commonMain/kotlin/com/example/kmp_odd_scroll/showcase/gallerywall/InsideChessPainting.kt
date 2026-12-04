@@ -41,12 +41,6 @@ private val Table = Color(0xFF241B16)
 private val caption = TextStyle(color = Color(0xFFF3E6CC), fontFamily = FontFamily.Serif, fontSize = 15.sp)
 
 @Composable
-internal fun ChessEntryPrompt(visible: Boolean, modifier: Modifier, enter: () -> Unit) {
-    ChessCaption(if (visible) "Enter the chess painting  →" else "Look between the windows for the chess painting",
-        modifier.padding(horizontal = 12.dp), if (visible) enter else null)
-}
-
-@Composable
 internal fun ChessCaption(text: String, modifier: Modifier, onClick: (() -> Unit)? = null) {
     BasicText(text, modifier.background(Table.copy(alpha = 0.82f), RoundedCornerShape(24.dp))
         .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)

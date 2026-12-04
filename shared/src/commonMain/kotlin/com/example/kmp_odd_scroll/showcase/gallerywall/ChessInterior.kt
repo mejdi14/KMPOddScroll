@@ -119,11 +119,12 @@ internal class ChessInterior(private val views: ChessRoomViews) {
     }
     fun seesBoy(size: Size) = window.visibleCenter(boyBounds, size)
     fun seesBoard(size: Size) = forward.visibleCenter(boardArea, size)
-    fun seesMusic(size: Size): Boolean {
-        if (!rightWall.visibleCenter(musicFrame, size)) return false
+    fun musicCenter(size: Size): Offset? {
+        if (!rightWall.visibleCenter(musicFrame, size)) return null
         // On a wide pane the portrait can peek in while the player still faces the board.
-        val x = rightWall.matrix.map(musicFrame.center).x
-        return abs(x - size.width / 2f) <= size.width * .32f
+        return rightWall.matrix.map(musicFrame.center).takeIf {
+            abs(it.x - size.width / 2f) <= size.width * .32f
+        }
     }
     val focal get() = camera.focal
 

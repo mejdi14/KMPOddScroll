@@ -1,8 +1,5 @@
 package com.example.kmp_odd_scroll.showcase.gallerywall
 
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
@@ -228,8 +225,7 @@ internal class EnterPainting {
     var chessFrame: List<Offset>? = null
         private set
 
-    var chessFrameVisible by mutableStateOf(false)
-        private set
+    val chessTarget = PaintingTarget()
 
     /** The focal length the scene was last drawn with, in pixels, so a drag turns it pixel for pixel. */
     var focal = 1f
@@ -260,7 +256,7 @@ internal class EnterPainting {
 
     private fun prepareMeshes(scene: GalleryWallScene) {
         chessFrame = null
-        chessFrameVisible = false
+        chessTarget.place(null)
         framedPosition = null
         chessPaint = null
         forScene = scene
@@ -359,18 +355,18 @@ internal class EnterPainting {
         }
         // Seen through the frame until the eye has gone through it.
         if (through) scope.layers() else scope.clipPath(outline, block = layers)
-        chessFrameVisible = frameCenterVisible(chessFrame, scope.size)
+        chessTarget.place(frameCenter(chessFrame, scope.size))
     }
 
-    private fun frameCenterVisible(corners: List<Offset>?, viewport: Size): Boolean {
-        if (corners == null) return false
+    private fun frameCenter(corners: List<Offset>?, viewport: Size): Offset? {
+        if (corners == null) return null
         // The projected center is the intersection of the diagonals.
         val (topLeft, topRight, bottomRight, bottomLeft) = corners
         val start = cross(topRight, bottomLeft, topLeft)
         val along = start / (start - cross(topRight, bottomLeft, bottomRight))
         val x = lerp(topLeft.x, bottomRight.x, along)
         val y = lerp(topLeft.y, bottomRight.y, along)
-        return x >= 0f && x < viewport.width && y >= 0f && y < viewport.height
+        return Offset(x, y).takeIf { x >= 0f && x < viewport.width && y >= 0f && y < viewport.height }
     }
 
     fun hitChessFrame(position: Offset): List<Offset>? {
