@@ -209,7 +209,7 @@ internal class MusiciansPerformance(
             transform(fountainWall.matrix)
         }) {
             drawImage(wallFountain)
-            fountain.drawWallWater(this, courtyardSeconds)
+            fountain.drawWallFountainDetails(this, courtyardSeconds)
         }
         fountain.draw(this, camera, courtyardSeconds)
         wall.project(camera)

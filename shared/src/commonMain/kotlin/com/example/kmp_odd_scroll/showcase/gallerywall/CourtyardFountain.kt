@@ -77,9 +77,10 @@ internal class CourtyardFountain(songbirds: ImageBitmap) {
     // splash. Draw inside its existing projection so the water tracks the tap.
     private val wallStream = Stream(Offset(725f, 1039f), Offset(718f, 1117f), Offset(716f, 1241f), 9f)
 
-    fun drawWallWater(scope: DrawScope, seconds: Double) = with(scope) {
+    fun drawWallFountainDetails(scope: DrawScope, seconds: Double) = with(scope) {
         drawCurrent(wallStream, seconds * 1.65)
         drawRipples(wallStream.end, seconds * 1.2, wallStream.width)
+        birds.drawWallPerch(this, seconds)
     }
 
     private fun DrawScope.drawCurrent(stream: Stream, time: Double) {

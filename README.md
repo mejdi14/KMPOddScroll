@@ -239,6 +239,7 @@ A marble fountain stands on the open paving to the musicians’ left. Water spil
 and sends ripples across the tiled basin. A golden-orange finch drinks from the near rim.
 A blue-and-yellow songbird flies between the upper bowl and the opposite rim,
 pausing on the stone at each end.
+A rosefinch perches on the wall fountain between the cypresses, lifting its beak before peering into the basin.
 Drag down to look up at the balcony. The listeners lean in, lift their brows and smile.
 A child, a man in a fez and a woman in red wave to the musicians in turn.
 Two women scatter rose and apricot petals toward the musicians.

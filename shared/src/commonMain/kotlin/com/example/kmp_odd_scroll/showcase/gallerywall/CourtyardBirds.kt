@@ -19,6 +19,8 @@ import kotlin.math.sin
 private val drinkPerch = Offset(162f, 332f)
 private val upperPerch = Offset(318f, 115f)
 private val lowerPerch = Offset(736f, 341f)
+// In the separate wall fountain artwork, on the right lip of the shell.
+private val wallPerch = Offset(887f, 1266f)
 private const val LEG_SECONDS = 6.1
 private const val TAKEOFF = 4.85f
 
@@ -27,6 +29,7 @@ private enum class Pose {
     Perched, Lean, Bend, Sip,
     Profile, Turning, Front, Crouched,
     Raised, HalfRaised, Extended, Downstroke,
+    RoseRest, RoseLift, RoseCall, RoseLookDown,
 }
 
 internal class CourtyardBirds(private val atlas: ImageBitmap) {
@@ -56,6 +59,19 @@ internal class CourtyardBirds(private val atlas: ImageBitmap) {
         }
         shadow(drinkPerch, 1f)
         bird(pose, drinkPerch, 1f, 1f)
+    }
+
+    fun drawWallPerch(scope: DrawScope, seconds: Double) = with(scope) {
+        // Two short calls, then a glance into the basin. All four poses share the same footing.
+        val time = seconds % 7.4
+        val pose = when {
+            time in 1.32..1.51 || time in 1.65..1.93 -> Pose.RoseCall
+            time in 1.20..2.06 -> Pose.RoseLift
+            time in 4.25..5.18 -> Pose.RoseLookDown
+            else -> Pose.RoseRest
+        }
+        shadow(wallPerch, 1f)
+        bird(pose, wallPerch, 1f, 1f)
     }
 
     private fun DrawScope.drawVisitor(seconds: Double) {
