@@ -196,7 +196,7 @@ internal fun InsideChessRoom(
                 .semantics {
                     if (head != null) {
                         contentDescription = if (inCourtyard) {
-                            "Inside Two Musician Girls. Look left at the wall fountain between two cypresses. " +
+                            "Inside Two Musician Girls. Look left at the wall fountain framed by climbing jasmine. " +
                                 "A rosefinch looks into the basin from the right rim. " +
                                 "At the courtyard pool, a golden-orange finch drinks at the rim. " +
                                 "A blue-and-yellow songbird flies between the opposite rim and the upper bowl. " +

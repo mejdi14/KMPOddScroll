@@ -20,7 +20,7 @@ private val drinkPerch = Offset(103f, 291f)
 private val upperPerch = Offset(318f, 128f)
 private val lowerPerch = Offset(736f, 349f)
 // In the separate wall fountain artwork, on the right lip of the shell.
-private val wallPerch = Offset(887f, 1266f)
+private val wallPerch = Offset(890f, 1261f)
 private const val LEG_SECONDS = 6.1
 private const val TAKEOFF = 4.85f
 

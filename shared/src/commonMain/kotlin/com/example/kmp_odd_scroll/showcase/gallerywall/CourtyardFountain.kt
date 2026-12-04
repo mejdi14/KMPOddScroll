@@ -82,7 +82,7 @@ internal class CourtyardFountain(private val pool: ImageBitmap, songbirds: Image
 
     // Coordinates in the packed wall layer, from the brass outlet to the
     // splash. Draw inside its existing projection so the water tracks the tap.
-    private val wallStream = Stream(Offset(725f, 1039f), Offset(718f, 1117f), Offset(716f, 1241f), 9f)
+    private val wallStream = Stream(Offset(729f, 1033f), Offset(723f, 1117f), Offset(723f, 1238f), 9f)
 
     fun drawWallFountainDetails(scope: DrawScope, seconds: Double) = with(scope) {
         drawCurrent(wallStream, seconds * 1.65)

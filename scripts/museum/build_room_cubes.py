@@ -897,7 +897,7 @@ class Courtyard:
         lower = blend(tiles, stone, smooth(867, 872, left_v))
         doorway = smooth(400, 405, base_u) * (1 - smooth(736, 741, base_u))
         lower = blend(lower, stone, doorway * smooth(507, 512, left_v))
-        # The pierced window sits between the right cypress and the door.
+        # The pierced window sits between the wall fountain and the door.
         window_u = 91 + (left_u - 792) * 1.4
         window = smooth(44, 48, window_u) * (1 - smooth(135, 139, window_u))
         window *= smooth(582, 587, left_v) * (1 - smooth(728, 733, left_v))

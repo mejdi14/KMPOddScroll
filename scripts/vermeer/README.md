@@ -86,18 +86,15 @@ the reference for the foliage, ceramics and marble inlay. The builder continues
 the tiles behind the arch and backs its openings with warm daylight. The original
 window study still supplies the light falling across the paving.
 
-The green wall uses another high-resolution layer for the [marble fountain,
-cypresses and tulips](../museum/studies/musicians-wall-fountain.webp). Built-in
-ImageGen adapted the upper courtyard reference to the narrower wall, then
-repainted the group using the front tulips as the style reference. The cypresses
-have fine sage and ochre foliage. The fountain repeats the turquoise floral
-motifs of the urns, with tulips and hyacinths in cobalt bowls below. The layer
-faces left at X = −1.58, centred at Z = −0.67, with 0.70 scene units per 1000 pixels.
-The later ImageGen pass used the courtyard pool as a reference for the recessed
-shell, projecting bowl and water reflections. The pots meet the floor 36 pixels
-above the front of the curved step. `CourtyardFountain` draws moving highlights,
-spray and ripples in the packed layer’s coordinates. If the painting changes,
-register the tap and splash in `wallStream` again.
+The green wall uses a separate [marble fountain with climbing jasmine](../museum/studies/musicians-wall-fountain.webp).
+Built-in ImageGen edited the previous fountain study. The prompt asked for
+white jasmine climbing higher on the left, an open shell arch, and the original
+turquoise urns, tulips and hyacinths. The study preserves the previous 1232-pixel
+footprint. The layer faces left at X = −1.58, centred at Z = −0.67, with 0.70
+scene units per 1000 pixels. The floor anchor sits 36 pixels above the front
+of the curved step. When changing the study, align `wallStream` in
+`CourtyardFountain` with the tap and splash, and `wallPerch` in
+`CourtyardBirds` with the right rim of the packed bowl.
 
 The builder moves the original
 door and carpeted steps together, sets the pierced window beside them, and
