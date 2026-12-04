@@ -10,6 +10,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
@@ -54,15 +55,7 @@ internal class PaintingTarget {
 
 @Composable
 internal fun PaintingTapHint(target: PaintingTarget, label: String, activate: () -> Unit) {
-    AnimatedVisibility(
-        visible = target.visible,
-        modifier = Modifier.absoluteOffset {
-            val half = 24.dp.toPx()
-            IntOffset((target.center.x - half).roundToInt(), (target.center.y - half).roundToInt())
-        },
-        enter = fadeIn(tween(220)),
-        exit = fadeOut(tween(150)),
-    ) {
+    PaintingAction(target, label, activate) {
         val cycle by rememberInfiniteTransition().animateFloat(
             0f, 1f, infiniteRepeatable(tween(2000, easing = LinearEasing)),
         )
@@ -86,16 +79,7 @@ internal fun PaintingTapHint(target: PaintingTarget, label: String, activate: ()
                 close()
             }
         }
-        // Leave pointer input to the painting so a drag can start over the hand.
-        Canvas(Modifier.size(48.dp).semantics {
-            role = Role.Button
-            contentDescription = label
-            onClick { activate(); true }
-        }.onKeyEvent {
-            if (it.key != Key.Enter && it.key != Key.Spacebar) return@onKeyEvent false
-            if (it.type == KeyEventType.KeyUp) activate()
-            true
-        }.focusable()) {
+        Canvas(Modifier.size(48.dp)) {
             val phase = cycle
             val origin = center
             val pixels = density
@@ -116,6 +100,37 @@ internal fun PaintingTapHint(target: PaintingTarget, label: String, activate: ()
                     drawPath(hand, Color.White, style = Stroke(1.5f, cap = StrokeCap.Round, join = StrokeJoin.Round))
                 }
             }
+        }
+    }
+}
+
+@Composable
+internal fun PaintingAction(
+    target: PaintingTarget,
+    label: String,
+    activate: () -> Unit,
+    content: @Composable () -> Unit = {},
+) {
+    AnimatedVisibility(
+        visible = target.visible,
+        modifier = Modifier.absoluteOffset {
+            val half = 24.dp.toPx()
+            IntOffset((target.center.x - half).roundToInt(), (target.center.y - half).roundToInt())
+        },
+        enter = fadeIn(tween(220)),
+        exit = fadeOut(tween(150)),
+    ) {
+        // Leave pointer input to the painting so a drag can start over the target.
+        Box(Modifier.size(48.dp).semantics {
+            role = Role.Button
+            contentDescription = label
+            onClick { activate(); true }
+        }.onKeyEvent {
+            if (it.key != Key.Enter && it.key != Key.Spacebar) return@onKeyEvent false
+            if (it.type == KeyEventType.KeyUp) activate()
+            true
+        }.focusable()) {
+            content()
         }
     }
 }

@@ -449,6 +449,7 @@ fun GalleryWallScroll(
     var chessEntry by remember(state) { mutableStateOf<List<Offset>?>(null) }
     val chessOpen = chessEntry != null
     val chessTravel = remember(chessEntry) { Animatable(0f) }
+    val studioFocus = rememberPaintingFocus()
     val chessProjection = remember(viewport) { PaintingEntry.chess(viewport) }
     var chessPosition by remember(state) { mutableStateOf(ChessPosition.initial()) }
     val insideStudio by remember(state) {
@@ -613,7 +614,7 @@ fun GalleryWallScroll(
                 }
             }
             val entry = chessEntry
-            if (entry == null) drawStudio() else chessProjection.drawOuter(this, entry, chessTravel.value, drawStudio)
+            if (entry == null) drawStudio() else chessProjection.drawOuter(this, entry, chessTravel.value, studioFocus, drawStudio)
         }
 
         if (lookLabel != null) {
@@ -634,11 +635,9 @@ fun GalleryWallScroll(
                 Modifier.align(Alignment.BottomEnd).padding(end = HUD_SIDE, bottom = HUD_BOTTOM), state::inspect)
         }
         if (insideStudio && chessEntry == null) {
-            if (!enter.chessTarget.visible) ChessCaption("Look between the windows for the chess painting",
-                Modifier.align(Alignment.BottomCenter).padding(bottom = HUD_BOTTOM + 54.dp).padding(horizontal = 12.dp))
-            PaintingTapHint(enter.chessTarget, "Inspect The Chess Players") {
+            PaintingAction(enter.chessTarget, "Inspect The Chess Players", activate = {
                 enter.chessFrame?.let(::enterChess)
-            }
+            })
         }
         if (state.showingInspection) CompositionLocalProvider(
             LocalInspectionLens provides lens,

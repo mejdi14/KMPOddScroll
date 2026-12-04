@@ -30,7 +30,10 @@ internal class PaintingEntry private constructor(
     companion object {
         fun chess(viewport: IntSize) = PaintingEntry(
             viewport, chessFrameSize, chessPhotoInFrame, Size(PHOTO_W, PHOTO_H),
-            .9f * minOf(viewport.width / PHOTO_W, viewport.height / PHOTO_H),
+            minOf(
+                .72f * viewport.width * chessPhotoInFrame.width / (chessFrameSize.width * PHOTO_W),
+                .58f * viewport.height * chessPhotoInFrame.height / (chessFrameSize.height * PHOTO_H),
+            ),
         )
         fun study(viewport: IntSize, image: Size) = PaintingEntry(
             viewport, image, Rect(Offset.Zero, image), image,
@@ -59,7 +62,7 @@ internal class PaintingEntry private constructor(
         return Rect(center.x - halfWidth, center.y - halfHeight, center.x + halfWidth, center.y + halfHeight)
     }
 
-    fun drawOuter(scope: DrawScope, entry: List<Offset>, progress: Float, drawOuter: DrawScope.() -> Unit) {
+    fun drawOuter(scope: DrawScope, entry: List<Offset>, progress: Float, focus: PaintingFocus, drawOuter: DrawScope.() -> Unit) {
         if (progress >= THROUGH_FRAME) return
         if (progress <= 0f || scale <= 0f) {
             scope.drawOuter()
@@ -93,8 +96,8 @@ internal class PaintingEntry private constructor(
         }
         outerTransform.setFrom(fromFrame)
         outerTransform *= toOpening
-        scope.clipRect {
-            withTransform({ transform(outerTransform) }, drawOuter)
+        focus.draw(scope, approach, Rect(Offset.Zero, frame), toOpening) {
+            clipRect { withTransform({ transform(outerTransform) }, drawOuter) }
         }
     }
 

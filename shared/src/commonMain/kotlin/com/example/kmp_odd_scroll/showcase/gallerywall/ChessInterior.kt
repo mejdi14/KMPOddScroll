@@ -116,6 +116,7 @@ internal class ChessInterior(private val views: ChessRoomViews) {
     private var plateEdgeAlpha = 1f
     fun toPaint(point: Offset) = screenToPaint.map(point)
     val replyHand = ChessReplyHand(views.arm) { toPaint(Offset.Zero) }
+    private val musicOuterFrame = musicFrame.inflate(musicFrame.width * .11f)
     fun hitsMusic(point: Offset): Boolean {
         val pixel = screenToWall.map(point)
         return pixel in musicFrame && rightWall.inFront(pixel)
@@ -175,8 +176,8 @@ internal class ChessInterior(private val views: ChessRoomViews) {
 
     fun draw(
         scope: DrawScope, picture: ScenePicture, position: ChessPosition, focus: Float, inspect: Float,
-        boyFrame: Int, drawPieces: DrawScope.(ChessPiecePaint) -> Unit,
-    ) = with(scope) {
+        boyFrame: Int, musicFocus: PaintingFocus, drawPieces: DrawScope.(ChessPiecePaint) -> Unit,
+    ) = musicFocus.draw(scope, inspect, musicOuterFrame, rightWall.matrix) {
         camera.draw(this)
         if (boyFrame >= 0 && window.visible(boyBounds, size)) withTransform({ transform(window.matrix) }) {
             drawImage(views.boyWin, srcOffset = IntOffset(0, boyFrame * boySize.height),

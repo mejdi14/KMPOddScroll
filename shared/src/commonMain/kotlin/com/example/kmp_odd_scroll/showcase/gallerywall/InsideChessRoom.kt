@@ -76,6 +76,7 @@ internal fun InsideChessRoom(
     var hasLooked by remember { mutableStateOf(false) }
     var viewport by remember { mutableStateOf(IntSize.Zero) }
     val chessEntry = remember(viewport) { PaintingEntry.chess(viewport) }
+    val musicFocus = rememberPaintingFocus()
     val musicEntry = remember(viewport) {
         PaintingEntry.study(viewport, musiciansCanvas)
     }
@@ -214,7 +215,7 @@ internal fun InsideChessRoom(
                     val board = smoothstep(0f, 1f, boardFocus.value)
                     val portrait = smoothstep(0f, 1f, portraitFocus.value)
                     room.place(size, photo, walk, gaze.direction, board, portrait, musicEntry.photo)
-                    room.draw(this, picture, position, board, portrait, boyFrame, drawPieces)
+                    room.draw(this, picture, position, board, portrait, boyFrame, musicFocus, drawPieces)
                     boyVisible = exploring && room.seesBoy(size)
                     boardTarget.place(room.boardCenter(size))
                     musicTarget.place(room.musicCenter(size))
