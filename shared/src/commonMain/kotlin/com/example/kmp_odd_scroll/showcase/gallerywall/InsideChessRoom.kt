@@ -70,7 +70,7 @@ internal fun InsideChessRoom(
     var atBoard by remember { mutableStateOf(false) }
     var boyVisible by remember { mutableStateOf(false) }
     var boyFrame by remember(position.whiteWon) { mutableIntStateOf(-1) }
-    var boardVisible by remember { mutableStateOf(false) }
+    val boardTarget = remember(room) { PaintingTarget() }
     val musicTarget = remember(room) { PaintingTarget() }
     val balconyDiscovered by remember(visit) { derivedStateOf { visit.audienceSeconds >= 0.0 } }
     var hasLooked by remember { mutableStateOf(false) }
@@ -100,7 +100,7 @@ internal fun InsideChessRoom(
     }
 
     fun playBoard(tap: Offset? = null) {
-        if (!exploring || !boardVisible) return
+        if (!exploring || !boardTarget.visible) return
         if (tap != null) {
             val point = room.toPaint(tap)
             if (!point.isSpecified || !point.x.isFinite() || !point.y.isFinite()) return
@@ -180,7 +180,9 @@ internal fun InsideChessRoom(
                 }
                 .pointerInput(exploring, position) {
                     if (exploring) detectTapGestures { point ->
-                        if (room.hitsMusic(point)) enterCourtyard() else playBoard(point)
+                        if (room.hitsMusic(point)) enterCourtyard()
+                        else if (boardTarget.visible && (point - boardTarget.center).getDistance() <= 24.dp.toPx()) playBoard()
+                        else playBoard(point)
                     }
                 }
                 .pointerInput(head) {
@@ -212,7 +214,7 @@ internal fun InsideChessRoom(
                     room.place(size, photo, walk, gaze.direction, board, portrait, musicEntry.photo)
                     room.draw(this, picture, position, board, portrait, boyFrame, drawPieces)
                     boyVisible = exploring && room.seesBoy(size)
-                    boardVisible = room.seesBoard(size)
+                    boardTarget.place(room.boardCenter(size))
                     musicTarget.place(room.musicCenter(size))
                 }
                 musicEntry.stepFromStudy(this, depth, views.musicians) { photo, walk ->
@@ -226,9 +228,8 @@ internal fun InsideChessRoom(
             if (musicTarget.visible) ChessCaption("Two Musician Girls · Osman Hamdi Bey", caption)
             else if (!hasLooked) ChessCaption("Drag to look around", caption)
             ChessCaption("‹  Studio", Modifier.align(Alignment.BottomStart).padding(16.dp)) { leaving = true }
-            val action = Modifier.align(Alignment.BottomEnd).padding(16.dp)
             PaintingTapHint(musicTarget, "Inspect Two Musician Girls", ::enterCourtyard)
-            if (!musicTarget.visible && boardVisible) ChessCaption("Play chess", action) { playBoard() }
+            PaintingTapHint(boardTarget, "Play chess") { playBoard() }
         }
         if (visit.inside) {
             val caption = Modifier.align(Alignment.TopCenter).padding(16.dp)
