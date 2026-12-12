@@ -400,7 +400,8 @@ fun rememberGalleryWallScrollState(walkIn: Boolean = true): GalleryWallScrollSta
  *   [GalleryWallScrollState.canStepInside].
  * @param state also lets a host's own controls move it.
  * @param detailsReady whether the selected painting's inspection assets are available.
- * @param onWallReady called when the gallery-resolution bitmaps are ready to draw.
+ * @param startInsideMusicians open directly in the courtyard on the first visit.
+ * @param onWallReady called when the initial view is ready to draw.
  */
 @Composable
 fun GalleryWallScroll(
@@ -416,6 +417,7 @@ fun GalleryWallScroll(
     stepInsideLabel: String? = "Step inside",
     state: GalleryWallScrollState = rememberGalleryWallScrollState(),
     detailsReady: Boolean = true,
+    startInsideMusicians: Boolean = false,
     onWallReady: () -> Unit = {},
 ) {
     if (items.isEmpty()) {
@@ -438,18 +440,17 @@ fun GalleryWallScroll(
         .coerceIn(0, MAX_WALL_RESOLUTION)
     val notifyReady by rememberUpdatedState(onWallReady)
     LaunchedEffect(art, wallResolution) {
-        if (wallResolution > 0) {
-            art.prepare(wallResolution)
-            notifyReady()
-        }
+        if (wallResolution > 0) art.prepare(wallResolution)
     }
     val room = remember { Room() }
     val inside = remember { StepInside() }
     val enter = remember { EnterPainting() }
+    var fromCourtyard by remember(state) { mutableStateOf(startInsideMusicians) }
     var chessEntry by remember(state) { mutableStateOf<List<Offset>?>(null) }
-    val chessOpen = chessEntry != null
-    val chessFocus = remember(chessEntry) { Animatable(0f) }
-    val chessTravel = remember(chessEntry) { Animatable(0f) }
+    val chessOpen = fromCourtyard || chessEntry != null
+    val visit = if (chessOpen) rememberMusiciansVisit(fromCourtyard) else null
+    val chessFocus = remember(chessOpen) { Animatable(if (fromCourtyard) 1f else 0f) }
+    val chessTravel = remember(chessOpen) { Animatable(if (fromCourtyard) 1f else 0f) }
     val studioFocus = rememberPaintingFocus()
     val chessProjection = remember(viewport) { PaintingEntry.chess(viewport) }
     var chessPosition by remember(state) { mutableStateOf(ChessPosition.initial()) }
@@ -483,6 +484,10 @@ fun GalleryWallScroll(
     } else null
 
     val wallReady = art.cards.isNotEmpty()
+    // Load the courtyard in parallel with the wall. Its first frame can be
+    // shown as soon as the musicians are ready, even while the frames bake.
+    val ready = if (fromCourtyard) visit?.performance != null else wallReady
+    LaunchedEffect(ready) { if (ready) notifyReady() }
     val prepareClose = wallReady && (if (state.looking) state.arrived else state.resting)
     LaunchedEffect(art, subjectIndex, viewport, prepareClose) {
         if (prepareClose && viewport.width > 0 && viewport.height > 0) {
@@ -615,8 +620,14 @@ fun GalleryWallScroll(
                 }
             }
             val entry = chessEntry
-            if (entry == null) drawStudio()
-            else if (veil(chessTravel.value) < 1f) chessProjection.drawOuter(this, entry, chessFocus.value, studioFocus, drawStudio)
+            if (entry == null) {
+                drawStudio()
+                // A direct launch skips the tap. Save the actual frame corners
+                // for the return animation once the studio has been projected.
+                if (fromCourtyard) chessEntry = enter.chessFrame?.map {
+                    Offset(it.x / size.width, it.y / size.height)
+                }
+            } else if (veil(chessTravel.value) < 1f) chessProjection.drawOuter(this, entry, chessFocus.value, studioFocus, drawStudio)
         }
 
         if (lookLabel != null) {
@@ -636,7 +647,7 @@ fun GalleryWallScroll(
             HudButton(inspectLabel, !chessOpen && state.canInspect && detailsReady, background, contentColor,
                 Modifier.align(Alignment.BottomEnd).padding(end = HUD_SIDE, bottom = HUD_BOTTOM), state::inspect)
         }
-        if (insideStudio && chessEntry == null) {
+        if (insideStudio && !chessOpen) {
             PaintingTapHint(enter.chessTarget, "Inspect The Chess Players", activate = {
                 enter.chessFrame?.let(::inspectChess)
             })
@@ -656,13 +667,16 @@ fun GalleryWallScroll(
         val studio = painting.scene
         val picture = studio?.chessPicture
         val chessRoom = studio?.chessRoom
-        if (chessOpen && picture != null && chessRoom != null) {
+        if (visit != null && picture != null && chessRoom != null) {
             val play: (ChessPosition, ChessPosition) -> Boolean = { from, to ->
                 val current = chessPosition === from
                 if (current) chessPosition = to
                 current
             }
-            InsideChessRoom(chessRoom, picture, chessProjection, chessFocus, chessTravel, chessPosition, play) { chessEntry = null }
+            InsideChessRoom(chessRoom, picture, chessProjection, chessFocus, chessTravel, visit, chessPosition, play) {
+                chessEntry = null
+                fromCourtyard = false
+            }
         }
     }
 }

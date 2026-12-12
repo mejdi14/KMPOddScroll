@@ -44,7 +44,7 @@ import com.example.kmp_odd_scroll.home.HomeScreen
 
 internal const val HOME_TITLE = "Odd Scroll"
 private const val HOME_ROUTE = "home"
-private const val STUDIO_ROUTE = "vermeer_studio"
+private const val MUSICIANS_ROUTE = "two_musician_girls"
 
 @Composable
 fun App() {
@@ -62,8 +62,8 @@ fun App() {
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 private fun CatalogLayout(split: Boolean, dark: Boolean, onToggleTheme: () -> Unit) {
-    var route by rememberSaveable { mutableStateOf<String?>(STUDIO_ROUTE) }
-    val catalogRoute = if (route == STUDIO_ROUTE) GALLERY_WALL_ROUTE else route
+    var route by rememberSaveable { mutableStateOf<String?>(MUSICIANS_ROUTE) }
+    val catalogRoute = if (route == MUSICIANS_ROUTE) GALLERY_WALL_ROUTE else route
     val demo = scrollDemos.find { it.route == catalogRoute } ?: if (split) scrollDemos.first() else null
     if (split && demo != null && catalogRoute != demo.route) {
         // The initial wide selection follows the user into a narrower window.
@@ -107,7 +107,7 @@ private fun CatalogLayout(split: Boolean, dark: Boolean, onToggleTheme: () -> Un
             if (demo != null) {
                 DemoPane(Modifier.weight(1f).fillMaxHeight()) {
                     screens.SaveableStateProvider(route ?: demo.route) {
-                        if (route == STUDIO_ROUTE) GalleryWallDemoScreen(startInsideStudio = true) else demo.screen()
+                        if (route == MUSICIANS_ROUTE) GalleryWallDemoScreen(startInsideMusicians = true) else demo.screen()
                     }
                     if (split) {
                         PageCurtain(curtain)

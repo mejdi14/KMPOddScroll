@@ -39,8 +39,8 @@ import org.jetbrains.compose.resources.getDrawableResourceBytes
 import org.jetbrains.compose.resources.getSystemResourceEnvironment
 import kotlin.math.PI
 
-internal class MusiciansVisit(private val sound: MusiciansSound) {
-    var inside by mutableStateOf(false)
+internal class MusiciansVisit(private val sound: MusiciansSound, startInside: Boolean) {
+    var inside by mutableStateOf(startInside)
         private set
     var performance by mutableStateOf<MusiciansPerformance?>(null)
     val gaze = RoomGaze(-.03f, PI.toFloat(), -.40f, 1.16f)
@@ -91,9 +91,9 @@ internal class MusiciansVisit(private val sound: MusiciansSound) {
 
 @OptIn(ExperimentalResourceApi::class)
 @Composable
-internal fun rememberMusiciansVisit(): MusiciansVisit {
+internal fun rememberMusiciansVisit(startInside: Boolean): MusiciansVisit {
     val sound = rememberMusiciansSound()
-    val visit = remember(sound) { MusiciansVisit(sound) }
+    val visit = remember(sound) { MusiciansVisit(sound, startInside) }
     LaunchedEffect(visit) {
         // Warm the score and rig while looking around the chess room.
         val environment = getSystemResourceEnvironment()

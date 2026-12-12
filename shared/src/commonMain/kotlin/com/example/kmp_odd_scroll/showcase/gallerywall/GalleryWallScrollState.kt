@@ -258,7 +258,7 @@ class GalleryWallScrollState internal constructor(walkIn: Boolean = true) {
     internal val subject: Int get() = if (looking || walk > 0f) visited else centred
 
     /** Start at the end of the usual walk so backing out follows the same route. */
-    internal fun startInside(index: Int, hang: Hang) {
+    internal fun startInside(index: Int, hang: Hang, yaw: Float, pitch: Float) {
         visited = index
         centred = index
         position = hang.centre(index)
@@ -270,6 +270,10 @@ class GalleryWallScrollState internal constructor(walkIn: Boolean = true) {
         canLook = false
         resting = false
         if (supportsHardwareMeshes) {
+            this.yaw = yaw
+            this.pitch = pitch
+            look[0] = yaw
+            look[1] = pitch
             inspected = true
             apart = 1f
             lift = 1f

@@ -95,17 +95,24 @@ internal fun InsideChessRoom(
     chessEntry: PaintingEntry,
     chessFocus: Animatable<Float, AnimationVector1D>,
     travel: Animatable<Float, AnimationVector1D>,
+    visit: MusiciansVisit,
     position: ChessPosition,
     onMove: (ChessPosition, ChessPosition) -> Boolean,
     returnToStudio: () -> Unit,
 ) {
     val room = remember(views) { ChessInterior(views) }
-    val gaze = remember { RoomGaze(0f, 1.05f, -.55f, .60f, maxYaw = musicYaw + .16f) }
+    val startInCourtyard = remember { visit.inside }
+    val gaze = remember {
+        RoomGaze(0f, 1.05f, -.55f, .60f, maxYaw = musicYaw + .16f).apply {
+            if (startInCourtyard) aim(musicYaw, 0f)
+        }
+    }
     val boardFocus = remember { Animatable(0f) }
-    val portraitFocus = remember { Animatable(0f) }
-    val courtyardTravel = remember { Animatable(0f) }
-    val visit = rememberMusiciansVisit()
-    var destination by remember { mutableStateOf(ChessDestination.Inspection) }
+    val portraitFocus = remember { Animatable(if (startInCourtyard) 1f else 0f) }
+    val courtyardTravel = remember { Animatable(if (startInCourtyard) 1f else 0f) }
+    var destination by remember {
+        mutableStateOf(if (startInCourtyard) ChessDestination.Room else ChessDestination.Inspection)
+    }
     var inspectingMusic by remember { mutableStateOf(false) }
     var atBoard by remember { mutableStateOf(false) }
     var boyVisible by remember { mutableStateOf(false) }
