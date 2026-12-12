@@ -8,10 +8,12 @@ import androidx.compose.ui.geometry.lerp as lerpPoint
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.unit.IntSize
 import com.example.kmp_odd_scroll.showcase.internal.lerp
 import com.example.kmp_odd_scroll.showcase.internal.smoothstep
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.atan2
 import kotlin.math.exp
 import kotlin.math.sign
 import kotlin.math.sin
@@ -148,6 +150,24 @@ private val portraitInCourtyard = Offset(748f, 2266f) * PORTRAIT_SCALE
 internal val courtyardEye = Offset(1132f, 2784f) * PORTRAIT_SCALE
 internal const val COURTYARD_FOCAL = 1410f * PORTRAIT_SCALE
 
+private const val LEFT_WALL_X = -2311f / 1410f
+private const val RIGHT_WALL_X = 2429f / 1410f
+private const val REAR_WALL_Z = -1.40f
+
+private fun courtyardFocal(width: Float, height: Float) = maxOf(width * .52f, height * .86f)
+
+internal fun RoomGaze.fitCourtyard(viewport: IntSize) {
+    if (viewport.width == 0 || viewport.height == 0) return
+    // Stop the outer edge of a level view at the end of each side wall.
+    // On narrow screens the eye need go no farther than the sultan or window.
+    val focal = courtyardFocal(viewport.width.toFloat(), viewport.height.toFloat())
+    val halfView = atan2(viewport.width * .5f, focal)
+    setYawLimits(
+        maxOf(-1.95f, atan2(LEFT_WALL_X, REAR_WALL_Z) + halfView),
+        minOf(2.06f, atan2(RIGHT_WALL_X, REAR_WALL_Z) - halfView),
+    )
+}
+
 // On the right wall increasing image X runs toward the rear, on the left
 // toward the musicians. Anchor each painting at the centre of its base.
 private class SideWallPainting(
@@ -213,12 +233,12 @@ internal class MusiciansPerformance(
     // Centre the dais between the posts at Z = -1.40 and 1.00. build_galata
     // leaves the same clearance for the stonework at both ends.
     private val alcove = SideWallPainting(
-        galata, x = -2311f / 1410f, z = -.20f, baseHeight = 0f, bottomPadding = 0f, pixelsPerUnit = 500f,
+        galata, x = LEFT_WALL_X, z = -.20f, baseHeight = 0f, bottomPadding = 0f, pixelsPerUnit = 500f,
     )
     // The sill clears the stone course. The bench and pots stand 0.11 units
     // in front of the tiles, at their original height and floor contact.
     private val rightWindow = SideWallPainting(
-        window, x = 1.723f, z = -.91f, baseHeight = .17f, bottomPadding = 48f, pixelsPerUnit = 1200f,
+        window, x = RIGHT_WALL_X, z = -.91f, baseHeight = .17f, bottomPadding = 48f, pixelsPerUnit = 1200f,
     )
     private val rightGarden = SideWallPainting(
         garden, x = 1.613f, z = .12f, baseHeight = 0f, bottomPadding = 128f, pixelsPerUnit = 984f / .94f,
@@ -237,7 +257,7 @@ internal class MusiciansPerformance(
         val entryCenter = aperture.center + (courtyardEye - portrait.center) * entryScale
         camera.place(
             lerpPoint(entryCenter, size.center, walk),
-            lerp(COURTYARD_FOCAL * entryScale, maxOf(size.width * .52f, size.height * .86f), walk),
+            lerp(COURTYARD_FOCAL * entryScale, courtyardFocal(size.width, size.height), walk),
             direction.x * walk, direction.y * walk,
         )
         camera.draw(this)
