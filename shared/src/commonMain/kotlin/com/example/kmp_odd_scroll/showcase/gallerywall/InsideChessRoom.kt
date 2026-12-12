@@ -68,8 +68,11 @@ import kotlin.math.abs
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 
-// Bearings of the wall fountain and the pierced window on the courtyard’s long walls.
-private const val COURTYARD_FOUNTAIN_YAW = -1.97f
+// Bearings from the musicians toward the alcove, rear fountain and garden.
+private const val COURTYARD_ALCOVE_YAW = -1.69f
+private const val COURTYARD_SULTAN_YAW = -1.95f
+private const val COURTYARD_TAPESTRY_YAW = -1.53f
+private const val COURTYARD_FOUNTAIN_YAW = -2.47f
 private const val COURTYARD_WINDOW_YAW = 2.06f
 
 private suspend fun Animatable<Float, AnimationVector1D>.travelTo(target: Float, durationMs: Int) {
@@ -196,7 +199,8 @@ internal fun InsideChessRoom(
                 .semantics {
                     if (head != null) {
                         contentDescription = if (inCourtyard) {
-                            "Inside Two Musician Girls. Look left at the wall fountain framed by climbing jasmine. " +
+                            "Inside Two Musician Girls. Look left to see the sultan reclining beside a tapestry of Galata. " +
+                                "Around the corner, climbing jasmine frames a wall fountain. " +
                                 "A rosefinch looks into the basin from the right rim. " +
                                 "At the courtyard pool, a golden-orange finch drinks at the rim. " +
                                 "A blue-and-yellow songbird flies between the opposite rim and the upper bowl. " +
@@ -209,12 +213,23 @@ internal fun InsideChessRoom(
                             }
                             append("Look around, play chess or inspect the music painting on the right wall.")
                         }
-                        customActions = listOf(
+                        customActions = listOfNotNull(
                             CustomAccessibilityAction("Look forward") { head.aim(0f, head.forwardPitch); true },
                             CustomAccessibilityAction("Look left") {
-                                if (inCourtyard) head.aim(COURTYARD_FOUNTAIN_YAW, .14f) else head.aim(-head.yawLimit, head.forwardPitch)
+                                if (inCourtyard) {
+                                    val wide = viewport.width >= viewport.height
+                                    head.aim(if (wide) COURTYARD_ALCOVE_YAW else COURTYARD_SULTAN_YAW, .12f)
+                                } else head.aim(-head.yawLimit, head.forwardPitch)
                                 true
                             },
+                            if (inCourtyard) CustomAccessibilityAction("Look at the Galata tapestry") {
+                                head.aim(COURTYARD_TAPESTRY_YAW, .18f)
+                                true
+                            } else null,
+                            if (inCourtyard) CustomAccessibilityAction("Look at the wall fountain") {
+                                head.aim(COURTYARD_FOUNTAIN_YAW, .14f)
+                                true
+                            } else null,
                             CustomAccessibilityAction("Look right") {
                                 if (exploring) head.aim(musicYaw, 0f) else head.aim(COURTYARD_WINDOW_YAW, .20f)
                                 true

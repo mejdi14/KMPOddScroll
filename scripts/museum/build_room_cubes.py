@@ -720,6 +720,31 @@ def build_wall_layer(study, output, size, scale, *, ledge=False):
     Image.alpha_composite(backing, layer).save(output, quality=97, method=6)
 
 
+def build_galata(output):
+    # Keep the waterfront and the sultan's face at study resolution on their
+    # own plane. The left cube face has only 735 pixels across this wall.
+    study = room_study("musicians-galata.webp", (1108, 528))
+    # The curtain starts at Z = -1.40 and the divan ends at the corner
+    # column at Z = .976. Match SideWallPainting's 500 pixels per unit.
+    width, height = 1188, 474
+    y, x = np.indices((height, width), dtype=np.float32) + .5
+    along = x / width
+    # Rectify the converging cornice and dais of the oblique study.
+    t = along / (.87 + .13 * along)
+    cornice = 8 + 140 * t
+    floor = 516 - 68 * t
+    wall = sample(study, 40 + 1063 * t, cornice + (floor - cornice) * y / height)
+    # Carry the paving's broken sunlight onto the foot of the step only.
+    rise = (height - y) / 500
+    sun = garden_light(wall, -1.4 + x / 500, 0, rise)
+    pixels = blend(wall, sun, 1 - smooth(.02, .14, rise))
+    # Soften the join with the corner pillar and the paving at oblique angles.
+    edge = np.minimum.reduce((x, width - x, y, height - y))
+    layer = Image.fromarray(np.uint8(np.clip(np.rint(pixels), 0, 255)))
+    layer.putalpha(Image.fromarray(np.uint8(255 * smooth(0, 2, edge))))
+    layer.save(output, quality=97, method=6)
+
+
 class Courtyard:
     def __init__(self, face_size=1024):
         self.pixel_step = 2 / face_size
@@ -769,18 +794,10 @@ class Courtyard:
         return 1270 + (57 - 1270) * along, 200 + (1467 - 200) * along
 
     @staticmethod
-    def left_base_u(u):
-        # Move the original portal and its carpeted steps together. Repeat the
-        # uninterrupted stone course to fill their old position. Use this same
-        # map on the first strip of paving so the threshold meets the floor.
-        blank = 756 + mirror(u - 57, 490)
-        portal = 572 + (u - 1030) * 1.25
-        return np.where(u < 864, blank, np.where(u < 1200, portal, u))
-
-    def back_column(self, x):
-        # Retain the registered rear floor contact from the original study.
-        along = (x - self.left_x) / (self.right_x - self.left_x)
-        return 808 + mirror(7 * 247 * along, 247)
+    def rear_door_u(along):
+        # Viewed from the courtyard, screen right runs toward decreasing X.
+        # Register the carpeted steps and their floor contact to the same jambs.
+        return 572 + (.422 - along) * 2125
 
     def rear_wall(self, along, wall_v, left_levels, left_rows, right_levels, right_rows):
         # Continue the two distinct slab profiles between their corner heights.
@@ -851,6 +868,16 @@ class Courtyard:
         tiles = blend(tiles, border, border_edge)
         tiles = blend(tiles, plinth, smooth(-4, 5, wall_v - plinth_top))
 
+        # The inlaid doorway and grille now share the rear green wall with
+        # the separately animated jasmine fountain.
+        door_u = self.rear_door_u(along)
+        doorway = smooth(400, 405, door_u) * (1 - smooth(736, 741, door_u))
+        tiles = blend(tiles, sample(self.left, door_u, left_v), doorway * smooth(507, 512, left_v))
+        window_u = 91 + (.56 - along) * 2380
+        window = smooth(44, 48, window_u) * (1 - smooth(135, 139, window_u))
+        window *= smooth(582, 587, left_v) * (1 - smooth(728, 733, left_v))
+        tiles = blend(tiles, sample(self.left, window_u, left_v), window)
+
         # Preserve the drip edge and painted corbels in front of the tile field.
         bay_edge = np.abs(bay_fraction - np.rint(bay_fraction))
         stone = (1 - smooth(.05, .09, bay_edge)) * (1 - smooth(2, 15, arcade[:, 1] - arcade[:, 0]))
@@ -888,23 +915,13 @@ class Courtyard:
         left_u, _ = self.side_columns(pz[left])
         left_v = np.interp(wall_v[left], left_levels, left_rows)
         # Leave the arcade, supporting brackets and corner column registered.
-        # Only the green field, portal, window and skirting move below them.
-        base_u = self.left_base_u(left_u)
         original = sample(self.left, left_u, left_v)
-        stone = sample(self.left, base_u, left_v)
         light = sample(self.left_green_light, 904 + mirror(left_u, 290), left_v - 440)
         tiles = self.glaze.green(135 - focal * (1 - pz[left]), wall_v[left], light)
-        lower = blend(tiles, stone, smooth(867, 872, left_v))
-        doorway = smooth(400, 405, base_u) * (1 - smooth(736, 741, base_u))
-        lower = blend(lower, stone, doorway * smooth(507, 512, left_v))
-        # The pierced window sits between the wall fountain and the door.
-        window_u = 91 + (left_u - 792) * 1.4
-        window = smooth(44, 48, window_u) * (1 - smooth(135, 139, window_u))
-        window *= smooth(582, 587, left_v) * (1 - smooth(728, 733, left_v))
-        lower = blend(lower, sample(self.left, window_u, left_v), window)
+        skirting_u = 756 + mirror(left_u - 57, 490)
+        lower = blend(tiles, sample(self.left, skirting_u, left_v), smooth(867, 872, left_v))
         field = smooth(478, 487, left_v) * (1 - smooth(1245, 1256, left_u))
-        color[left] = garden_light(blend(original, lower, field), pz[left], 0,
-                                   (CourtyardFloor.FRONT_CONTACT - wall_v[left]) / focal)
+        color[left] = blend(original, lower, field)
         _, right_u = self.side_columns(pz[right])
         right_v = np.interp(wall_v[right], right_levels, right_rows)
         # The right study ends just short of its fifth column. Complete its
@@ -931,8 +948,11 @@ class Courtyard:
                                      left_levels, left_rows, right_levels, right_rows)
 
         left_u, right_u = self.side_columns(pz[floor])
-        color[floor] = self.floor(px[floor], pz[floor], self.left_base_u(left_u), right_u,
-                                  self.back_column(px[floor]), self.pixel_step)
+        back_along = (px[floor] - self.left_x) / (self.right_x - self.left_x)
+        door_u = self.rear_door_u(back_along)
+        back_u = np.where((door_u > 400) & (door_u < 741), door_u, 808 + mirror(7 * 247 * back_along, 247))
+        color[floor] = self.floor(px[floor], pz[floor], 756 + mirror(left_u - 57, 490), right_u,
+                                  back_u, self.pixel_step)
         sun = floor & (px < self.left_x + 1.12)
         color[sun] = garden_light(color[sun], pz[sun], px[sun] - self.left_x, 0)
         color[sky] = daylight_sky(x[sky], y[sky], z[sky])
@@ -969,6 +989,7 @@ def main():
     if args.scene in ("chess", "both"):
         build(ChessRoom(), args.output / "museum_chess_room_cube.webp", args.size)
     if args.scene in ("courtyard", "both"):
+        build_galata(args.output / "musicians_galata.webp")
         build_wall_layer("musicians-tulips.webp", args.output / "musicians_tulips.webp",
                          (1640, 1280), COURTYARD[1] / .78, ledge=True)
         build_wall_layer("musicians-wall-fountain.webp", args.output / "musicians_wall_fountain.webp",

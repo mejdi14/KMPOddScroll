@@ -13,6 +13,7 @@ import kmpoddscroll.shared.generated.resources.musicians_balcony
 import kmpoddscroll.shared.generated.resources.musicians_courtyard_cube
 import kmpoddscroll.shared.generated.resources.musicians_figures
 import kmpoddscroll.shared.generated.resources.musicians_fret
+import kmpoddscroll.shared.generated.resources.musicians_galata
 import kmpoddscroll.shared.generated.resources.musicians_pick
 import kmpoddscroll.shared.generated.resources.musicians_petals
 import kmpoddscroll.shared.generated.resources.musicians_songbirds
@@ -36,12 +37,13 @@ import org.jetbrains.compose.resources.ExperimentalResourceApi
 import org.jetbrains.compose.resources.decodeToImageBitmap
 import org.jetbrains.compose.resources.getDrawableResourceBytes
 import org.jetbrains.compose.resources.getSystemResourceEnvironment
+import kotlin.math.PI
 
 internal class MusiciansVisit(private val sound: MusiciansSound) {
     var inside by mutableStateOf(false)
         private set
     var performance by mutableStateOf<MusiciansPerformance?>(null)
-    val gaze = RoomGaze(-.03f, 2.72f, -.40f, 1.16f)
+    val gaze = RoomGaze(-.03f, PI.toFloat(), -.40f, 1.16f)
     var seconds by mutableDoubleStateOf(0.0)
         private set
     var courtyardSeconds by mutableDoubleStateOf(0.0)
@@ -101,6 +103,7 @@ internal fun rememberMusiciansVisit(): MusiciansVisit {
                 withContext(Dispatchers.Default) { bytes.decodeToImageBitmap() }
             }
             val courtyard = load(Res.drawable.musicians_courtyard_cube)
+            val galata = load(Res.drawable.musicians_galata)
             val garden = load(Res.drawable.musicians_garden)
             val window = load(Res.drawable.musicians_window)
             val pool = load(Res.drawable.musicians_pool)
@@ -125,7 +128,7 @@ internal fun rememberMusiciansVisit(): MusiciansVisit {
                     courtyard.await(), BalconyAudience(balcony.await()), room.await(), figures.await(),
                     pick.await(), fret.await(), player, score, CourtyardFountain(pool.await(), songbirds.await()),
                     CourtyardPetals(petals.await()), tulips.await(), wallFountain.await(),
-                    garden.await(), window.await(),
+                    garden.await(), window.await(), galata.await(),
                 )
             }
         }

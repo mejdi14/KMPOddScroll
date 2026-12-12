@@ -13,6 +13,7 @@ import com.example.kmp_odd_scroll.showcase.internal.smoothstep
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.exp
+import kotlin.math.sign
 import kotlin.math.sin
 
 internal val musiciansCanvas = Size(768f, 1120f)
@@ -147,16 +148,16 @@ private val portraitInCourtyard = Offset(748f, 2266f) * PORTRAIT_SCALE
 internal val courtyardEye = Offset(1132f, 2784f) * PORTRAIT_SCALE
 internal const val COURTYARD_FOCAL = 1410f * PORTRAIT_SCALE
 
-// Facing right, increasing image X runs towards the rear of the courtyard.
-// Anchor each painting by its horizontal centre and the height of its base.
-private class RightWallPainting(
-    private val image: ImageBitmap, depth: Float, z: Float, baseHeight: Float,
+// On the right wall increasing image X runs toward the rear, on the left
+// toward the musicians. Anchor each painting at the centre of its base.
+private class SideWallPainting(
+    private val image: ImageBitmap, x: Float, z: Float, baseHeight: Float,
     bottomPadding: Float, pixelsPerUnit: Float,
 ) {
     private val plane = PaintedPlane.study(
-        cx = image.width / 2f + z * pixelsPerUnit,
+        cx = image.width / 2f + sign(x) * z * pixelsPerUnit,
         cy = image.height - bottomPadding + (baseHeight - 370f / 1410f) * pixelsPerUnit,
-        focal = depth * pixelsPerUnit, yaw = PI.toFloat() / 2f,
+        focal = abs(x) * pixelsPerUnit, yaw = sign(x) * PI.toFloat() / 2f,
     )
     private val bounds = Rect(0f, 0f, image.width.toFloat(), image.height.toFloat())
 
@@ -173,7 +174,7 @@ internal class MusiciansPerformance(
     private val room: ImageBitmap, figures: ImageBitmap, pick: ImageBitmap, fret: ImageBitmap,
     private val tambourine: TambourinePlayer, score: String, private val fountain: CourtyardFountain,
     private val petals: CourtyardPetals, private val tulips: ImageBitmap,
-    private val wallFountain: ImageBitmap, garden: ImageBitmap, window: ImageBitmap,
+    private val wallFountain: ImageBitmap, garden: ImageBitmap, window: ImageBitmap, galata: ImageBitmap,
 ) {
     private val pose = Duet(score)
     private val parts = listOf(
@@ -199,23 +200,28 @@ internal class MusiciansPerformance(
             Offset(tulips.width / 2f, tulips.height - 128f) * tulipScale,
         Size(tulips.width * tulipScale, tulips.height * tulipScale),
     )
-    // Facing left, screen-right runs along +Z. The fountain stands at Z = -.67,
-    // just in front of the green wall (X = -1.64). The pots meet the floor
-    // 36 px above the projecting step. Scale around that contact point.
+    // On the rear wall screen-right runs along -X. Keep the fountain at
+    // X = -1.06, just clear of the wall at Z = -1.40. The pots meet the
+    // floor 36 px above the projecting step.
     private val fountainPixelsPerUnit = 1000f / .70f
     private val fountainWall = PaintedPlane.study(
-        cx = wallFountain.width / 2f + .67f * fountainPixelsPerUnit,
+        cx = wallFountain.width / 2f - 1.06f * fountainPixelsPerUnit,
         cy = wallFountain.height - 128f - 36f - fountainPixelsPerUnit * (3154f - 2784f) / 1410f,
-        focal = 1.58f * fountainPixelsPerUnit, yaw = -PI.toFloat() / 2f,
+        focal = 1.34f * fountainPixelsPerUnit, yaw = PI.toFloat(),
     )
     private val fountainBounds = Rect(0f, 0f, wallFountain.width.toFloat(), wallFountain.height.toFloat())
+    // The dais runs from the rear corner to the front pillar on the left.
+    // Match build_galata's full width and the cube's left wall exactly.
+    private val alcove = SideWallPainting(
+        galata, x = -2311f / 1410f, z = -.212f, baseHeight = 0f, bottomPadding = 0f, pixelsPerUnit = 500f,
+    )
     // The sill clears the stone course. The bench and pots stand 0.11 units
     // in front of the tiles, at their original height and floor contact.
-    private val rightWindow = RightWallPainting(
-        window, depth = 1.723f, z = -.91f, baseHeight = .17f, bottomPadding = 48f, pixelsPerUnit = 1200f,
+    private val rightWindow = SideWallPainting(
+        window, x = 1.723f, z = -.91f, baseHeight = .17f, bottomPadding = 48f, pixelsPerUnit = 1200f,
     )
-    private val rightGarden = RightWallPainting(
-        garden, depth = 1.613f, z = .12f, baseHeight = 0f, bottomPadding = 128f, pixelsPerUnit = 984f / .94f,
+    private val rightGarden = SideWallPainting(
+        garden, x = 1.613f, z = .12f, baseHeight = 0f, bottomPadding = 128f, pixelsPerUnit = 984f / .94f,
     )
     val focal get() = camera.focal
     var throwerVisible = false
@@ -235,6 +241,7 @@ internal class MusiciansPerformance(
             direction.x * walk, direction.y * walk,
         )
         camera.draw(this)
+        alcove.draw(this, camera)
         rightWindow.draw(this, camera)
         rightGarden.draw(this, camera)
         fountainWall.project(camera)

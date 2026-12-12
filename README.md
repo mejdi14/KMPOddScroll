@@ -243,7 +243,11 @@ A rosefinch perches on the wall fountain framed by climbing jasmine, lifting its
 Drag down to look up at the balcony. The listeners lean in, lift their brows and smile.
 A child, a man in a fez and a woman in red wave to the musicians in turn.
 Two women scatter rose and apricot petals toward the musicians.
-Drag sideways to find the inlaid doorway on the left. To the right of the musicians,
+Swipe right to look left into the sultan’s alcove. The tapestry above the divan
+shows the waterfront from [Matrakçı Nasuh’s view of Istanbul and Galata](https://commons.wikimedia.org/wiki/File:Matrak%C3%A7%C4%B1_Nasuh_-_%C4%B0stanbul.jpg).
+The tapestry setting and the surrounding alcove were created with ImageGen.
+Keep turning to find the jasmine fountain and the inlaid doorway on the rear wall.
+To the right of the musicians,
 roses climb a wooden trellis. Around the corner, a white marble bench, red tulips
 and a potted orange tree sit beside the stone lattice window. ImageGen supplied
 the garden artwork. Choose **‹ Chess room** to return.
