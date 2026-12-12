@@ -249,7 +249,7 @@ Swipe right to look left into the sultan’s alcove. He holds a hookah mouthpiec
 to his lips. When the duet starts, he lowers it and exhales a curl of smoke.
 The tapestry above the divan
 shows the waterfront from [Matrakçı Nasuh’s view of Istanbul and Galata](https://commons.wikimedia.org/wiki/File:Matrak%C3%A7%C4%B1_Nasuh_-_%C4%B0stanbul.jpg).
-ImageGen supplied the alcove, the sultan’s raised arm and the smoke.
+ImageGen supplied the alcove, the sultan’s ruby-red robe and raised arm, and the smoke.
 The view stops at the side walls. Swipe left to look right into the garden,
 where a white marble bench, red tulips
 and a potted orange tree sit beside the stone lattice window. ImageGen supplied

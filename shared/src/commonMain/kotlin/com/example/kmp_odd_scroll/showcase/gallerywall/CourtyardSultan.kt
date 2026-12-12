@@ -21,7 +21,7 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
-/** The plate and arm are at twice wall resolution. The smoke sequence sits to their right. */
+/** The robe is at wall resolution, the moving arm at twice that. The smoke sits to their right. */
 internal class CourtyardSultan(private val atlas: ImageBitmap) {
     // The lips sit 4 pixels in and 111 down in every frame on the Galata wall.
     private val smoke = IntRect(IntOffset(321, 141), IntSize(144, 128))
@@ -49,8 +49,8 @@ internal class CourtyardSultan(private val atlas: ImageBitmap) {
         val grip = Offset(cos(-.27f * lower), sin(-.27f * lower))
         val forearm = Offset(cos(.51f * lower), sin(.51f * lower))
 
-        // Restore the knee and the wall behind the original resting arm.
-        drawImage(atlas, IntOffset.Zero, IntSize(320, 192), IntOffset(330, 240), IntSize(160, 96),
+        // The robe also covers the original resting arm and restores the knee beneath it.
+        drawImage(atlas, IntOffset.Zero, IntSize(320, 192), IntOffset(236, 232), IntSize(320, 192),
             filterQuality = FilterQuality.Medium)
         drawHose(wrist + (ferrule - cuff).rotateBy(grip), lower)
         // The fingers and stem stay rigid together. Only the brocade bends at the cuff.
