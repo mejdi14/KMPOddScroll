@@ -748,7 +748,7 @@ def build_galata(output):
 
 
 class Courtyard:
-    # One elevation in front-study pixels for all four walls. Below the
+    # One elevation for the front and both sides. Below the
     # balcony, start each tile field clear of its old painted brackets.
     FASCIA = 1227
     SOFFIT = 1356
@@ -822,40 +822,73 @@ class Courtyard:
 
     def rear_plinth_u(self, along):
         door = self.rear_door_u(along)
-        # Repeat the seven complete niches to the right of the doorway.
-        stone = 756 + mirror(18 * 70 * along, 7 * 70)
-        return np.where((door > 400) & (door < 741), door, stone)
+        return np.where((door > 400) & (door < 741), door, 808 + mirror(7 * 247 * along, 247))
 
     def rear_wall(self, along, wall_v):
+        # The door wall keeps the two original elevations of the painted studies.
+        left_levels = [0, 152, 940, 1131, 1355, 2955, CourtyardFloor.FRONT_CONTACT]
+        left_rows = [0, 58, 322, 402, 458, 870, CourtyardFloor.LEFT_CONTACT]
+        right_levels = [0, 152, 940, 1131, 1225, 2959, CourtyardFloor.FRONT_CONTACT]
+        right_rows = [0, 57, 317, 399, 437, 838, CourtyardFloor.RIGHT_CONTACT]
+        # Continue the two distinct slab profiles between their corner heights.
+        # Both coordinate maps still reach their original stone and floor courses.
+        rail = left_levels[3]
         divider = .625
-        left_v = np.interp(wall_v, self.LEVELS, self.LEFT_ROWS)
-        right_v = np.interp(wall_v, self.LEVELS, self.RIGHT_ROWS)
+        # As on the painted facade, the deeper slab over the green wall
+        # returns into the blue wall immediately above the narrow vine.
+        turn = np.clip((along - divider + .014) / .028, 0, 1)
+        under_slab = (1 - turn) * left_levels[4] + turn * right_levels[4]
+        plinth_top = (1 - along) * left_levels[5] + along * right_levels[5]
+        slab_band = np.clip((wall_v - rail) / (under_slab - rail), 0, 1)
+        tile_course = np.clip((wall_v - under_slab) / (plinth_top - under_slab), 0, 1)
+        plinth_course = np.clip((wall_v - plinth_top) / (CourtyardFloor.FRONT_CONTACT - plinth_top), 0, 1)
+
+        def registered_rows(levels, rows):
+            return (np.interp(np.minimum(wall_v, rail), levels, rows) +
+                    (rows[4] - rows[3]) * slab_band +
+                    (rows[5] - rows[4]) * tile_course +
+                    (rows[6] - rows[5]) * plinth_course)
+
+        left_v = registered_rows(left_levels, left_rows)
+        right_v = registered_rows(right_levels, right_rows)
 
         # Set the joins on the columns and use a different painted bay in each span.
-        bays = ((self.left, 4, 5), (self.left, 1, 2),
-                (self.right, 1, 2), (self.left, 2, 3),
-                (self.right, 2, 3), (self.left, 3, 4),
-                (self.right, 4, 3))
-        bay_fraction = np.clip(len(bays) * along, 0, len(bays))
+        bays = ((self.left, 307, 60), (self.left, 1055, 808),
+                (self.right, 453, 711), (self.left, 808, 560),
+                (self.right, 711, 964), (self.left, 560, 307),
+                (self.right, 1209, 964))
+        bay_fraction = np.clip(7 * along, 0, 7)
         arcade = np.empty((along.size, 3), dtype=np.float32)
         for index, (study, first, last) in enumerate(bays):
             in_bay = (bay_fraction >= index) & (bay_fraction < index + 1)
             if index == len(bays) - 1:
                 in_bay |= bay_fraction == len(bays)
-            row, columns = (left_v, self.LEFT_COLUMNS) if study is self.left else (right_v, self.RIGHT_COLUMNS)
-            u = columns[first] + (columns[last] - columns[first]) * (bay_fraction[in_bay] - index)
+            row = left_v if study is self.left else right_v
+            u = first + (last - first) * (bay_fraction[in_bay] - index)
             arcade[in_bay] = sample(study, u, row[in_bay])
 
-        plinth = sample(self.left, self.rear_plinth_u(along), left_v)
+        # An uninterrupted stone course runs under the green and floral bays.
+        # The blue return draws from a section without the arched lattice.
+        plinth_join = .42
+        left_plinth_u = 756 + (1251 - 756) * np.clip(along / plinth_join, 0, 1.02)
+        right_plinth_u = 279 + (1242 - 279) * np.clip((along - plinth_join) / (1 - plinth_join), -.014, 1)
+        plinth = blend(sample(self.left, left_plinth_u, left_v),
+                       sample(self.right, right_plinth_u, right_v),
+                       smooth(plinth_join - .007, plinth_join + .007, along))
         front_width = (self.right_x - self.left_x) * COURTYARD[1]
         side_width = (1 - self.rear_z) * COURTYARD[1]
-        green_u = self.FRONT_COLUMNS[0] - side_width - front_width * along
+        green_u = 135 - side_width - front_width * along
         green_light = sample(self.rear_green_light, smooth(0, .28, along), (left_v - 489) / 20)
         green = self.glaze.green(green_u, wall_v, green_light)
 
         flowers_u = 208 + (964 - 208) * np.clip((along - divider) / (1 - divider), 0, 1)
-        blue_u = self.FRONT_COLUMNS[-1] + side_width + front_width * (1 - along)
-        flowers = self.glaze.blue(blue_u, wall_v, sample(self.right, flowers_u, right_v))
+        blue_u = 4875 + side_width + front_width * (1 - along)
+        # Fill behind the rear corbels with the next painted repeat of the vine.
+        donor_column = np.abs((flowers_u - 208 + 125) % 250 - 125)
+        fill_corbel = (1 - smooth(18, 30, donor_column)) * (1 - smooth(464, 479, right_v))
+        floral_study = blend(sample(self.right, flowers_u, right_v),
+                             sample(self.right, flowers_u, right_v + 72), fill_corbel)
+        flowers = self.glaze.blue(blue_u, wall_v, floral_study)
         tiles = blend(green, flowers, smooth(divider - .005, divider + .005, along))
         # The cobalt vine beside the musicians marks the change of tile field.
         border_width = 92 / front_width
@@ -863,7 +896,7 @@ class Courtyard:
         border = self.glaze.border(border_u, wall_v)
         border_edge = 1 - smooth(.42, .5, np.abs(border_u))
         tiles = blend(tiles, border, border_edge)
-        tiles = blend(tiles, plinth, smooth(-4, 5, wall_v - self.PLINTH))
+        tiles = blend(tiles, plinth, smooth(-4, 5, wall_v - plinth_top))
 
         # The inlaid doorway and grille now share the rear green wall with
         # the separately animated jasmine fountain.
@@ -875,13 +908,19 @@ class Courtyard:
         window *= smooth(582, 587, left_v) * (1 - smooth(728, 733, left_v))
         tiles = blend(tiles, sample(self.left, window_u, left_v), window)
 
-        return np.where((wall_v < self.SOFFIT)[:, None], arcade, tiles)
+        # Preserve the drip edge and painted corbels in front of the tile field.
+        bay_edge = np.abs(bay_fraction - np.rint(bay_fraction))
+        stone = (1 - smooth(.05, .09, bay_edge)) * (1 - smooth(2, 15, arcade[:, 1] - arcade[:, 0]))
+        show_arcade = np.maximum(1 - smooth(-9, 1, wall_v - under_slab),
+                                 stone * (1 - smooth(65, 110, wall_v - under_slab)))
+        return blend(tiles, arcade, show_arcade)
 
-    def finish_arcade(self, color, px, pz, wall_v, wall, side, front):
+    def finish_arcade(self, color, px, pz, wall_v, front, sides):
         # A corner is shared by two half posts. Measure both faces from the
         # same corner so the bases, the alcove and the balcony turn together.
         _, focal, cx, _ = COURTYARD
-        gap = np.where(side, np.minimum(1 - pz, pz - self.rear_z),
+        wall = front | sides
+        gap = np.where(sides, np.minimum(1 - pz, pz - self.rear_z),
                        np.minimum(px - self.left_x, self.right_x - px))
         post = wall & (wall_v >= self.SOFFIT) & (gap < CORNER_POST)
         color[post] = sample(self.front, 138 - (CORNER_POST - gap[post]) * focal, wall_v[post])
@@ -892,10 +931,8 @@ class Courtyard:
         band = wall & (wall_v >= self.FASCIA) & (wall_v < self.BRACKET_END)
         v = wall_v[band]
         bays = len(self.FRONT_COLUMNS) - 1
-        bay = np.where(side[band], self.side_bay(pz[band]),
-                       bays * (px[band] - self.left_x) / (self.right_x - self.left_x))
-        face = front[band]
-        bay[face] = np.interp(cx + focal * px[band][face], self.FRONT_COLUMNS, range(bays + 1))
+        bay = np.where(sides[band], self.side_bay(pz[band]),
+                       np.interp(cx + focal * px[band], self.FRONT_COLUMNS, range(bays + 1)))
         bay_width = (self.FRONT_COLUMNS[-1] - self.FRONT_COLUMNS[0]) / bays
         u = 2506 - np.abs(bay - np.rint(bay)) * bay_width
         stone = sample(self.front, u, v)
@@ -961,7 +998,7 @@ class Courtyard:
 
         back_along = (px[back] - self.left_x) / (self.right_x - self.left_x)
         color[back] = self.rear_wall(back_along, wall_v[back])
-        self.finish_arcade(color, px, pz, wall_v, wall, side, front)
+        self.finish_arcade(color, px, pz, wall_v, front, left | right)
 
         back_along = (px[floor] - self.left_x) / (self.right_x - self.left_x)
         color[floor] = self.floor(px[floor], pz[floor], self.left_plinth_u(pz[floor]),

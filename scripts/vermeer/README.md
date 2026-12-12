@@ -37,9 +37,9 @@ python3 scripts/museum/build_room_cubes.py --scene chess
 Run `python3 scripts/museum/build_room_cubes.py` to rebuild both room cubemaps.
 The musicians’ courtyard uses `musicians-front-wide.webp` for the seven bays
 between its front corner columns. The original portrait sits 1314 pixels
-farther right in this study, at its original scale. All four walls share the
-same rail, slab and plinth heights. The balcony brackets follow the seven
-front and rear bays and the five bays on each side. The Galata alcove fits
+farther right in this study, at its original scale. The front and side walls
+share the same rail, slab and plinth heights. The balcony brackets follow the
+seven front bays and the five bays on each side. The Galata alcove fits
 between the left corner posts. Its centre sits at Z = −0.20 in
 `MusiciansPerformance`. The rug and thresholds meet on one horizontal paving plane.
 
