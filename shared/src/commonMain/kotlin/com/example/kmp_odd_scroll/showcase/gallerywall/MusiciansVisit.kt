@@ -17,6 +17,7 @@ import kmpoddscroll.shared.generated.resources.musicians_galata
 import kmpoddscroll.shared.generated.resources.musicians_pick
 import kmpoddscroll.shared.generated.resources.musicians_petals
 import kmpoddscroll.shared.generated.resources.musicians_songbirds
+import kmpoddscroll.shared.generated.resources.musicians_sultan
 import kmpoddscroll.shared.generated.resources.musicians_room
 import kmpoddscroll.shared.generated.resources.musicians_tambourine_rest_drum
 import kmpoddscroll.shared.generated.resources.musicians_tambourine_rest_arm
@@ -104,6 +105,7 @@ internal fun rememberMusiciansVisit(startInside: Boolean): MusiciansVisit {
             }
             val courtyard = load(Res.drawable.musicians_courtyard_cube)
             val galata = load(Res.drawable.musicians_galata)
+            val sultan = load(Res.drawable.musicians_sultan)
             val garden = load(Res.drawable.musicians_garden)
             val window = load(Res.drawable.musicians_window)
             val pool = load(Res.drawable.musicians_pool)
@@ -128,7 +130,7 @@ internal fun rememberMusiciansVisit(startInside: Boolean): MusiciansVisit {
                     courtyard.await(), BalconyAudience(balcony.await()), room.await(), figures.await(),
                     pick.await(), fret.await(), player, score, CourtyardFountain(pool.await(), songbirds.await()),
                     CourtyardPetals(petals.await()), tulips.await(), wallFountain.await(),
-                    garden.await(), window.await(), galata.await(),
+                    garden.await(), window.await(), galata.await(), CourtyardSultan(sultan.await()),
                 )
             }
         }

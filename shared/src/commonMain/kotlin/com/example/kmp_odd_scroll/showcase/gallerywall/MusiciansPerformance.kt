@@ -181,10 +181,11 @@ private class SideWallPainting(
     )
     private val bounds = Rect(0f, 0f, image.width.toFloat(), image.height.toFloat())
 
-    fun draw(scope: DrawScope, camera: PaintedRoomCamera) {
+    inline fun draw(scope: DrawScope, camera: PaintedRoomCamera, details: DrawScope.() -> Unit = {}) {
         plane.project(camera)
         if (plane.visible(bounds, scope.size)) scope.withTransform({ transform(plane.matrix) }) {
             drawImage(image)
+            details()
         }
     }
 }
@@ -195,6 +196,7 @@ internal class MusiciansPerformance(
     private val tambourine: TambourinePlayer, score: String, private val fountain: CourtyardFountain,
     private val petals: CourtyardPetals, private val tulips: ImageBitmap,
     private val wallFountain: ImageBitmap, garden: ImageBitmap, window: ImageBitmap, galata: ImageBitmap,
+    private val sultan: CourtyardSultan,
 ) {
     private val pose = Duet(score)
     private val parts = listOf(
@@ -261,7 +263,7 @@ internal class MusiciansPerformance(
             direction.x * walk, direction.y * walk,
         )
         camera.draw(this)
-        alcove.draw(this, camera)
+        alcove.draw(this, camera) { sultan.draw(this, courtyardSeconds) }
         rightWindow.draw(this, camera)
         rightGarden.draw(this, camera)
         fountainWall.project(camera)

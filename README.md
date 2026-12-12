@@ -245,9 +245,11 @@ pausing on the stone at each end.
 Drag down to look up at the balcony. The listeners lean in, lift their brows and smile.
 A child, a man in a fez and a woman in red wave to the musicians in turn.
 Two women scatter rose and apricot petals toward the musicians.
-Swipe right to look left into the sultan’s alcove. The tapestry above the divan
+Swipe right to look left into the sultan’s alcove. He holds a hookah mouthpiece
+to his lips. When the duet starts, he lowers it and exhales a curl of smoke.
+The tapestry above the divan
 shows the waterfront from [Matrakçı Nasuh’s view of Istanbul and Galata](https://commons.wikimedia.org/wiki/File:Matrak%C3%A7%C4%B1_Nasuh_-_%C4%B0stanbul.jpg).
-The tapestry setting and the surrounding alcove were created with ImageGen.
+ImageGen supplied the alcove, the sultan’s raised arm and the smoke.
 The view stops at the side walls. Swipe left to look right into the garden,
 where a white marble bench, red tulips
 and a potted orange tree sit beside the stone lattice window. ImageGen supplied
