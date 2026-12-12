@@ -2,25 +2,31 @@ package com.example.kmp_odd_scroll.showcase.gallerywall
 
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.lerp
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.toRect
 import com.example.kmp_odd_scroll.showcase.internal.smoothstep
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
-/** The painted layers are packed at twice the resolution of the Galata wall. */
+/** The plate and arm are at twice wall resolution. The smoke sequence sits to their right. */
 internal class CourtyardSultan(private val atlas: ImageBitmap) {
-    private val lips = Offset(325.5f, 252.5f)
+    // The lips sit 4 pixels in and 111 down in every frame on the Galata wall.
+    private val smoke = IntRect(IntOffset(321, 141), IntSize(144, 128))
+    private val smokeBounds = smoke.toRect()
+    private val smokePaint = Paint()
     private val cuff = Offset(372f, 274f)
     private val ferrule = Offset(379.5f, 269.5f)
     private val sleeve = PaintedMesh(atlas, 0, 0, 8, IntRect(0, 192, 160, 352))
@@ -52,8 +58,7 @@ internal class CourtyardSultan(private val atlas: ImageBitmap) {
             val v = fromCuff[i]
             wrist + lerp(v.rotateBy(grip), v.rotateBy(forearm), weights[i])
         }
-        exhale(time - 1.15f, 1f, 4f)
-        exhale(time - 1.48f, .72f, -9f)
+        exhale(time - 1.15f)
     }
 
     private fun Offset.rotateBy(axis: Offset) =
@@ -71,21 +76,24 @@ internal class CourtyardSultan(private val atlas: ImageBitmap) {
         drawPath(hose, glint, style = highlight)
     }
 
-    private fun DrawScope.exhale(age: Float, strength: Float, tilt: Float) {
-        if (age <= 0f || age >= 3.6f) return
-        val t = age / 3.6f
-        val opacity = smoothstep(0f, .12f, t) * (1f - smoothstep(.24f, 1f, t))
-        // The thin tail stays at his lips during the breath, then lifts away with the plume.
-        val lift = smoothstep(.25f, 1f, t)
-        val tail = lips + Offset(68f * strength, -82f) * lift
-        val spread = (1f - (1f - t) * (1f - t) * (1f - t)) * strength
-        withTransform({
-            translate(tail.x, tail.y)
-            rotate(tilt + 7f * sin(5f * t), Offset.Zero)
-            scale((8f + 88f * spread) / 144f, (4f + 104f * t + 14f * spread) / 134f, Offset.Zero)
-        }) {
-            drawImage(atlas, IntOffset(160, 192), IntSize(160, 160), IntOffset(-6, -143), IntSize(160, 160),
-                alpha = .54f * opacity * strength, filterQuality = FilterQuality.Medium)
+    private fun DrawScope.exhale(age: Float) {
+        // The 12 × 8 sheet holds one breath at 24 fps. Interpolate at the display's refresh rate.
+        val frame = age * 24f
+        if (frame <= 0f || frame >= 95f) return
+        val first = frame.toInt()
+        val mix = frame - first
+        // Sum the two translucent frames in isolation so the smoke doesn't pulse at the midpoint.
+        drawIntoCanvas { canvas ->
+            canvas.saveLayer(smokeBounds, smokePaint)
+            smokeFrame(first, 1f - mix)
+            smokeFrame(first + 1, mix)
+            canvas.restore()
         }
+    }
+
+    private fun DrawScope.smokeFrame(index: Int, alpha: Float) {
+        val source = IntOffset(320 + index % 12 * 96, index / 12 * 96)
+        drawImage(atlas, source, IntSize(96, 96), smoke.topLeft, smoke.size,
+            alpha = alpha, blendMode = BlendMode.Plus, filterQuality = FilterQuality.Medium)
     }
 }
