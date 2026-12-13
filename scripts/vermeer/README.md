@@ -45,12 +45,18 @@ The top stair turns at (X, Z) = (−2311/1410, 1). The cabinet base at
 row 2878 and the stair lip at row 2964 lie on one horizontal rug. Relative
 to the horizon at row 2784, their projected depths put the cabinet at
 Z = (2964 − 2784)/(2878 − 2784). Both walls are therefore about 0.915
-units behind the stair. The three left balcony bays and their listeners
-follow the recessed corner post. The bottom tread meets the paving at row 3197.
+units behind the stair. The bottom tread meets the paving at row 3197.
+
+The balcony projects one landing depth (about three metres) from each
+wall. Its front and left rails follow the stair lip. The builder projects
+the limestone underside on a horizontal plane, with ribs running from
+the column brackets to the walls. The front fascia ends at study row 500.
+The cap is 1227 − 940 pixels above it, so `BalconyGroup` anchors the
+listeners and their handfuls of petals at row 213 across all seven bays.
 
 `Courtyard.carpet` projects a single repeat from the musicians’ rug onto
-both runs. The five bays over the sultan and the Galata painting share
-one plane. The rear post stays on the original sightline to the jamb.
+both runs. The five bays over the sultan run parallel to the Galata
+painting. The rear post stays on the original sightline to the jamb.
 At a yaw of −90° the rail, frieze and divan are level across the view.
 
 The wall meets the rug at Galata row 890. The divan projects 46% of the

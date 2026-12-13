@@ -15,10 +15,12 @@ private const val CELL = 448
 private const val CELL_HEIGHT = 512
 private const val LEDGE_ROW = 416f
 internal const val THROW_HAND_RELIEF = .08f
-private const val RAIL_Y = 940f
+// The lip at Z = 1 is row 500. The stone cap is 287 study pixels above it
+// (Courtyard.LIP_ROW and FASCIA in build_room_cubes.py).
+private const val RAIL_Y = 500f - (1227f - 940f)
 
 internal enum class BalconyGroup(
-    val slot: Int, centerX: Int, studyWidth: Int, studyHeight: Int, val faces: List<PaintedFace>,
+    val slot: Int, centerX: Int, private val width: Int, studyHeight: Int, val faces: List<PaintedFace>,
     val wave: BalconyWave? = null,
 ) {
     Family(0, 484, 338, 422, listOf(PaintedFace(287, 173, 283, 201, 42), PaintedFace(333, 271, 333, 293, 32)), BalconyWave.Boy),
@@ -29,12 +31,10 @@ internal enum class BalconyGroup(
     Fan(6, 1242, 233, 336, listOf(PaintedFace(379, 214, 362, 248, 43))),
     Couple(7, 4505, 375, 466, listOf(PaintedFace(88, 253, 102, 284, 43), PaintedFace(251, 247, 266, 273, 37)), BalconyWave.Woman);
 
-    // Match Courtyard.front_column on the three bays above the recessed screen.
-    // Scale each listener uniformly around the rail, including held petals.
-    private val bayScale = if (centerX < 2160) (2160f - COURTYARD_POST_U) / (2160f - 135f) else 1f
-    private val width = studyWidth * bayScale
-    private val height = studyHeight * bayScale
-    private val left = 2160f + (centerX - 2160f) * bayScale - width / 2f - 1314f
+    // All seven bays now span the stair lip. Compensate for the steeper
+    // view from below, keeping the resting elbows fixed on the cap.
+    private val height = studyHeight * 1.5f
+    private val left = centerX - width / 2f - 1314f
 
     // The listeners lean out from the rail. Reproject their nearer heads and
     // shoulders onto the registered facade so the outer bays keep their shape
@@ -43,7 +43,7 @@ internal enum class BalconyGroup(
         val sceneX = (left + width * x / CELL) * PORTRAIT_SCALE
         val rise = height * (LEDGE_ROW - y) / CELL * PORTRAIT_SCALE
         val sceneY = RAIL_Y * PORTRAIT_SCALE - rise
-        val inverseDepth = 1f + .40f * rise.coerceAtLeast(0f) / COURTYARD_FOCAL
+        val inverseDepth = 1f + .36f * rise.coerceAtLeast(0f) / COURTYARD_FOCAL
         return Offset(courtyardEye.x + (sceneX - courtyardEye.x) * inverseDepth, sceneY)
     }
 

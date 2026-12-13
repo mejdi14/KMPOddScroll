@@ -160,7 +160,6 @@ private const val LANDING_LIP = 2964f
 private const val SCREEN_Z = (LANDING_LIP - 2784f) / (2878f - 2784f)
 private const val DIVAN_X = LEFT_WALL_X - (SCREEN_Z - 1f)
 private const val DIVAN_REAR_Z = REAR_WALL_Z * DIVAN_X / LEFT_WALL_X
-internal const val COURTYARD_POST_U = 2446f + 1410f * DIVAN_X / SCREEN_Z
 internal const val DIVAN_CONTACT = 890f
 
 private fun courtyardFocal(width: Float, height: Float) = maxOf(width * .52f, height * .86f)
@@ -269,7 +268,7 @@ internal class MusiciansPerformance(
         direction: Offset, audienceSeconds: Double, tossSeconds: Double,
     ) = with(scope) {
         // The first rays register the original canvas exactly. Once through it, the
-        // eye is level with the players. The balcony is overhead on that very same wall.
+        // eye is level with the players. The rail is directly above the stair lip.
         val entryScale = aperture.width / portrait.width
         val entryCenter = aperture.center + (courtyardEye - portrait.center) * entryScale
         camera.place(
