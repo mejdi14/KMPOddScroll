@@ -907,10 +907,9 @@ class Courtyard:
         self.left_x = LANDING_X
         self.right_x = (self.FRONT_COLUMNS[-1] - cx) / focal
         self.rear_z = COURTYARD_REAR_Z
-        # Restore (-.66, .49, .48) with SHOW_COURTYARD_POOL to bake its floor shadow.
         self.floor = CourtyardFloor(
             self.front, self.left, self.right, self.left_x, self.right_x, self.rear_z,
-            fountain=None,
+            fountain=(-.66, .49, .48),
         )
 
     def front_column(self, x):

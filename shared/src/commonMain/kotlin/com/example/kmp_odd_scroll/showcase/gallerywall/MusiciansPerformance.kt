@@ -162,7 +162,6 @@ private const val DIVAN_X = LEFT_WALL_X - (SCREEN_Z - 1f)
 private const val DIVAN_REAR_Z = REAR_WALL_Z * DIVAN_X / LEFT_WALL_X
 internal const val COURTYARD_POST_U = 2446f + 1410f * DIVAN_X / SCREEN_Z
 internal const val DIVAN_CONTACT = 890f
-private const val SHOW_COURTYARD_POOL = false
 
 private fun courtyardFocal(width: Float, height: Float) = maxOf(width * .52f, height * .86f)
 
@@ -289,7 +288,7 @@ internal class MusiciansPerformance(
             drawImage(wallFountain)
             fountain.drawWallFountainDetails(this, courtyardSeconds)
         }
-        if (SHOW_COURTYARD_POOL) fountain.draw(this, camera, courtyardSeconds)
+        fountain.draw(this, camera, courtyardSeconds)
         wall.project(camera)
         // A small eye shift around the neck gives relief to the listeners against
         // the fixed rail as the visitor turns. Held petals follow the same hand.
