@@ -18,7 +18,7 @@ internal const val THROW_HAND_RELIEF = .08f
 private const val RAIL_Y = 940f
 
 internal enum class BalconyGroup(
-    val slot: Int, centerX: Int, private val width: Int, private val height: Int, val faces: List<PaintedFace>,
+    val slot: Int, centerX: Int, studyWidth: Int, studyHeight: Int, val faces: List<PaintedFace>,
     val wave: BalconyWave? = null,
 ) {
     Family(0, 484, 338, 422, listOf(PaintedFace(287, 173, 283, 201, 42), PaintedFace(333, 271, 333, 293, 32)), BalconyWave.Boy),
@@ -29,7 +29,12 @@ internal enum class BalconyGroup(
     Fan(6, 1242, 233, 336, listOf(PaintedFace(379, 214, 362, 248, 43))),
     Couple(7, 4505, 375, 466, listOf(PaintedFace(88, 253, 102, 284, 43), PaintedFace(251, 247, 266, 273, 37)), BalconyWave.Woman);
 
-    private val left = centerX - width / 2f - 1314f
+    // Match Courtyard.front_column on the three bays above the recessed screen.
+    // Scale each listener uniformly around the rail, including held petals.
+    private val bayScale = if (centerX < 2160) (2160f - COURTYARD_POST_U) / (2160f - 135f) else 1f
+    private val width = studyWidth * bayScale
+    private val height = studyHeight * bayScale
+    private val left = 2160f + (centerX - 2160f) * bayScale - width / 2f - 1314f
 
     // The listeners lean out from the rail. Reproject their nearer heads and
     // shoulders onto the registered facade so the outer bays keep their shape

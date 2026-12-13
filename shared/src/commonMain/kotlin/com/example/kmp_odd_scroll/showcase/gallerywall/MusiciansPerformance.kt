@@ -153,6 +153,14 @@ internal const val COURTYARD_FOCAL = 1410f * PORTRAIT_SCALE
 private const val LEFT_WALL_X = -2311f / 1410f
 private const val RIGHT_WALL_X = 2429f / 1410f
 private const val REAR_WALL_Z = -1.40f
+// The screen and the stair lip are on one horizontal rug. The ratio of their
+// distances below the horizon gives the screen depth with the lip at Z = 1.
+private const val LANDING_LIP = 2964f
+private const val SCREEN_Z = (LANDING_LIP - 2784f) / (2878f - 2784f)
+private const val DIVAN_X = LEFT_WALL_X - (SCREEN_Z - 1f)
+private const val DIVAN_REAR_Z = REAR_WALL_Z * DIVAN_X / LEFT_WALL_X
+internal const val COURTYARD_POST_U = 2446f + 1410f * DIVAN_X / SCREEN_Z
+internal const val DIVAN_CONTACT = 890f
 private const val SHOW_COURTYARD_POOL = false
 
 private fun courtyardFocal(width: Float, height: Float) = maxOf(width * .52f, height * .86f)
@@ -233,15 +241,15 @@ internal class MusiciansPerformance(
         focal = 1.34f * fountainPixelsPerUnit, yaw = PI.toFloat(),
     )
     private val fountainBounds = Rect(0f, 0f, wallFountain.width.toFloat(), wallFountain.height.toFloat())
-    // Row 962 of the divan carpet meets the landing at front-study row 2964.
-    // Both lips have the same world height. SideWallPainting projects that
-    // height from the more distant left wall, as in Courtyard.finish_landing.
+    // The cube carries the entire carpet. Set the divan on its outer edge
+    // and leave both half posts clear, as in build_room_cubes.py.
     private val alcove = SideWallPainting(
-        galata, x = LEFT_WALL_X, z = (1f + REAR_WALL_Z) / 2f,
-        baseHeight = (3154f - 2964f) / 1410f,
-        bottomPadding = galata.height - 962f,
-        pixelsPerUnit = galata.width / (1f - REAR_WALL_Z - 2f * .024f),
+        galata, x = DIVAN_X, z = (SCREEN_Z + DIVAN_REAR_Z) / 2f,
+        baseHeight = (3154f - LANDING_LIP) / 1410f,
+        bottomPadding = galata.height - DIVAN_CONTACT,
+        pixelsPerUnit = galata.width / (SCREEN_Z - DIVAN_REAR_Z - 2f * .024f * SCREEN_Z),
     )
+    private val carpetScale = (galata.height - DIVAN_CONTACT) / 80f
     // The sill clears the stone course. The bench and pots stand 0.11 units
     // in front of the tiles, at their original height and floor contact.
     private val rightWindow = SideWallPainting(
@@ -268,7 +276,7 @@ internal class MusiciansPerformance(
             direction.x * walk, direction.y * walk,
         )
         camera.draw(this)
-        alcove.draw(this, camera) { sultan.draw(this, courtyardSeconds) }
+        alcove.draw(this, camera) { sultan.draw(this, courtyardSeconds, carpetScale) }
         rightWindow.draw(this, camera)
         rightGarden.draw(this, camera)
         fountainWall.project(camera)

@@ -39,13 +39,19 @@ The musicians’ courtyard uses `musicians-front-wide.webp` for the seven bays
 between its front corner columns. The original portrait sits 1314 pixels
 farther right in this study, at its original scale. The front and side walls
 share the same rail, slab and plinth heights. The balcony brackets follow the
-seven front bays and the five bays on each side. The Galata alcove fits
-between the left corner posts. Its centre sits at Z = −0.20 in
-`MusiciansPerformance`. The landing turns under the front left post at
-(X, Z) = (−2311/1410, 1). Row 962 of the Galata carpet and row 2964 of
-the front study share a height of (3154 − 2964)/1410 above the paving.
-The bottom step meets the floor at row 3197, giving the two treads a
-combined depth of 1 − (3154 − 2784)/(3197 − 2784) on each wall.
+seven front bays and the five bays on each side.
+
+The top stair turns at (X, Z) = (−2311/1410, 1). The cabinet base at
+row 2878 and the stair lip at row 2964 lie on one horizontal rug. Relative
+to the horizon at row 2784, their projected depths put the cabinet at
+Z = (2964 − 2784)/(2878 − 2784). Both walls are therefore about 0.915
+units behind the stair. The three left balcony bays and their listeners
+follow the recessed corner post. The bottom tread meets the paving at row 3197.
+
+`Courtyard.carpet` projects a single repeat from the musicians’ rug onto
+both runs. The Galata layer meets it at row 890. Only the furnishings and
+robe below that line remain opaque. `CourtyardSultan` uses the packed height
+of this strip to keep the animated hose attached to the brass fitting.
 
 The empty arcade study supplies the plaster behind the animated listeners.
 Run `python3 scripts/musicians/balcony.py` to prepare the eight groups from

@@ -40,7 +40,7 @@ internal class CourtyardSultan(private val atlas: ImageBitmap) {
         listOf(Color(0x99E8AB68), Color(0x6EC98553), Color(0x30D39861)), 590f, 948f,
     )
 
-    fun draw(scope: DrawScope, seconds: Double) = with(scope) {
+    fun draw(scope: DrawScope, seconds: Double, carpetScale: Float) = with(scope) {
         // The courtyard clock stays at zero with the mouthpiece against the lips.
         val time = (seconds % 6.6).toFloat()
         val lower = smoothstep(.45f, 1.8f, time) - smoothstep(4.65f, 6.15f, time)
@@ -49,7 +49,7 @@ internal class CourtyardSultan(private val atlas: ImageBitmap) {
         val grip = Offset(cos(-.27f * lower), sin(-.27f * lower))
         val forearm = Offset(cos(.51f * lower), sin(.51f * lower))
 
-        drawHose(wrist + (ferrule - cuff).rotateBy(grip), lower)
+        drawHose(wrist + (ferrule - cuff).rotateBy(grip), lower, carpetScale)
         // The fingers and stem stay rigid together. Only the brocade bends at the cuff.
         sleeve.draw(this) { i, _ ->
             val v = fromCuff[i]
@@ -61,13 +61,15 @@ internal class CourtyardSultan(private val atlas: ImageBitmap) {
     private fun Offset.rotateBy(axis: Offset) =
         Offset(x * axis.x - y * axis.y, x * axis.y + y * axis.x)
 
-    private fun DrawScope.drawHose(start: Offset, lower: Float) {
-        // Let the slack fall toward the rug while the painted brass coupling stays put.
+    private fun DrawScope.drawHose(start: Offset, lower: Float, carpetScale: Float) {
+        // Project the slack and the coupling with the same strip as the hookah base.
+        fun onCarpet(y: Float) = DIVAN_CONTACT + (y - DIVAN_CONTACT) * carpetScale
         hose.rewind()
         hose.moveTo(start.x, start.y)
         hose.cubicTo(start.x + 80f, start.y + 31f - 22f * lower,
-            897f - 35f * lower, 798f, 963f, 886f + 13f * lower)
-        hose.cubicTo(1018f + 29f * lower, 959f + 15f * lower, 1146f, 954f, 1248f, 931f)
+            897f - 35f * lower, 798f, 963f, onCarpet(886f + 13f * lower))
+        hose.cubicTo(1018f + 29f * lower, onCarpet(959f + 15f * lower),
+            1146f, onCarpet(954f), 1248f, onCarpet(931f))
         drawPath(hose, Color(0x7E361A10), style = edge)
         drawPath(hose, Color(0xF5963518), style = leather)
         drawPath(hose, glint, style = highlight)
