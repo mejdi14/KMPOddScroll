@@ -153,6 +153,7 @@ internal const val COURTYARD_FOCAL = 1410f * PORTRAIT_SCALE
 private const val LEFT_WALL_X = -2311f / 1410f
 private const val RIGHT_WALL_X = 2429f / 1410f
 private const val REAR_WALL_Z = -1.40f
+private const val SHOW_COURTYARD_POOL = false
 
 private fun courtyardFocal(width: Float, height: Float) = maxOf(width * .52f, height * .86f)
 
@@ -232,10 +233,13 @@ internal class MusiciansPerformance(
         focal = 1.34f * fountainPixelsPerUnit, yaw = PI.toFloat(),
     )
     private val fountainBounds = Rect(0f, 0f, wallFountain.width.toFloat(), wallFountain.height.toFloat())
-    // Fit the full-resolution study between the posts at Z = -1.40 and 1.00,
-    // allowing .024 units for the stonework at each end as in build_galata.
+    // The carpet runs from row 890 under the divan to 962 at the lip.
+    // Register the lip on the same ray as the front landing (row 2964).
+    // The cube carries the steps around the corner at X = -1, Z = 1.
     private val alcove = SideWallPainting(
-        galata, x = LEFT_WALL_X, z = -.20f, baseHeight = 0f, bottomPadding = 0f,
+        galata, x = LEFT_WALL_X, z = -.20f,
+        baseHeight = (370f - abs(LEFT_WALL_X) * (2964f - 2784f)) / 1410f,
+        bottomPadding = galata.height - 962f,
         pixelsPerUnit = galata.width / (1f - REAR_WALL_Z - 2f * .024f),
     )
     // The sill clears the stone course. The bench and pots stand 0.11 units
@@ -274,7 +278,7 @@ internal class MusiciansPerformance(
             drawImage(wallFountain)
             fountain.drawWallFountainDetails(this, courtyardSeconds)
         }
-        fountain.draw(this, camera, courtyardSeconds)
+        if (SHOW_COURTYARD_POOL) fountain.draw(this, camera, courtyardSeconds)
         wall.project(camera)
         // A small eye shift around the neck gives relief to the listeners against
         // the fixed rail as the visitor turns. Held petals follow the same hand.

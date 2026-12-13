@@ -599,20 +599,21 @@ class CourtyardFloor:
         ground = blend(ground, sample(self.right, right_u, self.RIGHT_CONTACT + right_offset),
                        1 - smooth(3, 55, right_offset))
 
-        # The study registers the near lip, so put the footprint behind that
-        # point and bias the penumbra away from the right window.
-        fountain_x, fountain_z, diameter = self.fountain
-        distance = np.hypot(fountain_x, fountain_z)
-        radial_x, radial_z = fountain_x / distance, fountain_z / distance
-        dx = x - fountain_x - .53 * diameter * radial_x
-        dz = z - fountain_z - .53 * diameter * radial_z
-        across = radial_z * dx - radial_x * dz
-        along = radial_x * dx + radial_z * dz
-        footprint = np.hypot(across / (.44 * diameter), along / (.68 * diameter))
-        penumbra = np.hypot((dx + .25 * diameter) / (.63 * diameter),
-                            (dz - .04 * diameter) / (.60 * diameter))
-        shadow = .66 * (1 - smooth(.68, 1.13, footprint)) + .34 * (1 - smooth(.59, 1.18, penumbra))
-        ground *= 1 - shadow[..., None] * (.16, .17, .18)
+        if self.fountain is not None:
+            # The study registers the near lip, so put the footprint behind that
+            # point and bias the penumbra away from the right window.
+            fountain_x, fountain_z, diameter = self.fountain
+            distance = np.hypot(fountain_x, fountain_z)
+            radial_x, radial_z = fountain_x / distance, fountain_z / distance
+            dx = x - fountain_x - .53 * diameter * radial_x
+            dz = z - fountain_z - .53 * diameter * radial_z
+            across = radial_z * dx - radial_x * dz
+            along = radial_x * dx + radial_z * dz
+            footprint = np.hypot(across / (.44 * diameter), along / (.68 * diameter))
+            penumbra = np.hypot((dx + .25 * diameter) / (.63 * diameter),
+                                (dz - .04 * diameter) / (.60 * diameter))
+            shadow = .66 * (1 - smooth(.68, 1.13, footprint)) + .34 * (1 - smooth(.59, 1.18, penumbra))
+            ground *= 1 - shadow[..., None] * (.16, .17, .18)
 
         # Keep the front stair and rug right up to their hems, and retain the
         # original floor and slippers within the bounds of the portrait.
@@ -725,20 +726,17 @@ def build_wall_layer(study, output, size, scale, *, ledge=False):
 def build_galata(output):
     # This study is already a straight elevation. Keep the portrait at native
     # resolution so the moving hand registers directly against the painted lips.
-    width, height = 2592, 1045
-    wall = room_study("musicians-galata.webp", (width, height))
+    # Keep the hookah foot and the stone lip, ending before the old low riser.
+    width, height = 2592, 974
+    wall = room_study("musicians-galata.webp", (width, 1045))[:height]
     start = COURTYARD_REAR_Z + CORNER_POST
     scale = width / (1 - CORNER_POST - start)
     x = np.arange(width, dtype=np.float32) + .5
     y = np.arange(height, dtype=np.float32)[:, None] + .5
-    # Carry the paving's broken sunlight onto the foot of the step only.
-    rows = round(.14 * scale)
-    rise = (height - y[-rows:]) / scale
-    step = wall[-rows:]
-    sun = garden_light(step, start + x / scale, 0, rise)
-    step[:] = blend(step, sun, 1 - smooth(.02, .14, rise))
-    # Soften the join with the corner pillar and the paving at oblique angles.
-    edge = np.minimum(np.minimum(x, width - x), np.minimum(y, height - y))
+    # Soften the join with the corner pillar and the landing at oblique angles.
+    # Let the carpet merge into the return without softening the divan or curtain.
+    right = (width - x) / (1 + 16 * smooth(890, 910, y))
+    edge = np.minimum(np.minimum(x, right), np.minimum(y, height - y))
     layer = Image.fromarray(np.uint8(np.clip(np.rint(wall), 0, 255)))
     layer.putalpha(Image.fromarray(np.uint8(255 * smooth(0, .004 * scale, edge))))
     layer.save(output, quality=97, method=6)
@@ -795,10 +793,10 @@ class Courtyard:
         self.left_x = (self.FRONT_COLUMNS[0] - cx) / focal
         self.right_x = (self.FRONT_COLUMNS[-1] - cx) / focal
         self.rear_z = COURTYARD_REAR_Z
-        fountain_x, fountain_z, fountain_width = -.66, .49, .48
+        # Restore (-.66, .49, .48) with SHOW_COURTYARD_POOL to bake its floor shadow.
         self.floor = CourtyardFloor(
             self.front, self.left, self.right, self.left_x, self.right_x, self.rear_z,
-            (fountain_x, fountain_z, fountain_width),
+            fountain=None,
         )
 
     def side_bay(self, z):
@@ -937,6 +935,37 @@ class Courtyard:
         opacity = np.where(v < self.SOFFIT, 1, smooth(42, 95, stone[:, 0]))
         color[band] = blend(color[band], stone, opacity)
 
+    def finish_landing(self, color, ray):
+        # Turn the front elevation through 90 degrees about the meeting
+        # point of the two lips (X = -1, Z = 1). The same rays now meet
+        # the carpet at 2908..2964 and the steps at 2964..3197 on both runs.
+        x, y, z = ray
+        _, focal, cx, cy = COURTYARD
+        depth = np.maximum(-x, .0001)
+        v = cy - focal * y / depth
+        side = (x < 0) & (z < -x) & (z >= self.rear_z * depth) & (v > 2880) & (v < 3214)
+        along = z[side] / depth[side]
+        row = v[side]
+        # Continue the uncarpeted marble tread from beside the musicians'
+        # runner. Keep its painted joints and let the daylight cross the stone.
+        across = focal * (1 - along)
+        stone_u = 610 + mirror(cx - focal - 610 - across, 436)
+        stone = sample(self.front, stone_u, np.maximum(row, 2964))
+        height = np.maximum(0, (CourtyardFloor.FRONT_CONTACT - row) / focal)
+        stone = garden_light(stone, along, -1 - self.left_x, height)
+        # The Galata layer covers most of the carpet. Carry the cabinet rug
+        # around the exposed corner between its right edge and the divan.
+        rug_u = cx - focal + mirror(across, 470)
+        # Stop the horizontal carpet against the rear wall, and tuck the
+        # other end under the corner post instead of exposing the old plinth.
+        back = np.minimum(2908, cy + (self.PLINTH - cy) * np.maximum(along, -1 / self.left_x))
+        back = np.maximum(back, cy + (2964 - cy) * along / self.rear_z)
+        rug = sample(self.front, rug_u, np.clip(row, 2908, 2964))
+        rug *= (.72 + .28 * smooth(back, back + 16, row))[:, None]
+        landing = blend(rug, stone, smooth(2962, 2966, row))
+        color[side] = blend(color[side], landing,
+                            smooth(back - 3, back + 2, row) * (1 - smooth(3197, 3214, row)))
+
     def __call__(self, ray):
         x, y, z = ray
         _, focal, cx, cy = COURTYARD
@@ -1003,6 +1032,7 @@ class Courtyard:
                                   self.pixel_step)
         sun = floor & (px < self.left_x + 1.12)
         color[sun] = garden_light(color[sun], pz[sun], px[sun] - self.left_x, 0)
+        self.finish_landing(color, ray)
         color[sky] = daylight_sky(x[sky], y[sky], z[sky])
         return color
 
