@@ -5,6 +5,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.center
 import androidx.compose.ui.geometry.lerp as lerpPoint
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.withTransform
@@ -182,6 +183,7 @@ internal fun RoomGaze.fitCourtyard(viewport: IntSize) {
 private class SideWallPainting(
     private val image: ImageBitmap, x: Float, z: Float, baseHeight: Float,
     bottomPadding: Float, pixelsPerUnit: Float,
+    private val colorFilter: ColorFilter? = null,
 ) {
     private val plane = PaintedPlane.study(
         cx = image.width / 2f + sign(x) * z * pixelsPerUnit,
@@ -193,7 +195,7 @@ private class SideWallPainting(
     inline fun draw(scope: DrawScope, camera: PaintedRoomCamera, details: DrawScope.() -> Unit = {}) {
         plane.project(camera)
         if (plane.visible(bounds, scope.size)) scope.withTransform({ transform(plane.matrix) }) {
-            drawImage(image)
+            drawImage(image, colorFilter = colorFilter)
             details()
         }
     }
@@ -248,6 +250,7 @@ internal class MusiciansPerformance(
         baseHeight = (3154f - LANDING_LIP) / 1410f,
         bottomPadding = galata.height - DIVAN_CONTACT,
         pixelsPerUnit = galata.width / (SCREEN_Z - DIVAN_REAR_Z - 2f * .024f * SCREEN_Z),
+        colorFilter = galataPalette,
     )
     private val carpetScale = (galata.height - DIVAN_CONTACT) / 80f
     // The sill clears the stone course. The bench and pots stand 0.11 units

@@ -3,6 +3,7 @@ package com.example.kmp_odd_scroll.showcase.gallerywall
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.ImageShader
@@ -17,6 +18,7 @@ import androidx.compose.ui.unit.IntRect
 internal class PaintedMesh(
     image: ImageBitmap, left: Int, top: Int, spacing: Int,
     source: IntRect = IntRect(0, 0, image.width, image.height),
+    colorFilter: ColorFilter? = null,
 ) {
     private val cols = (source.width + spacing - 1) / spacing
     private val rows = (source.height + spacing - 1) / spacing
@@ -40,6 +42,7 @@ internal class PaintedMesh(
     private val paint = Paint().apply {
         filterQuality = FilterQuality.Medium
         shader = ImageShader(image)
+        this.colorFilter = colorFilter
     }
 
     inline fun draw(

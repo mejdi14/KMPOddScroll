@@ -5,6 +5,8 @@ import androidx.compose.ui.geometry.lerp
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Paint
@@ -21,6 +23,17 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
+// Soften the brass toward the musicians' linen while keeping the blue-green upholstery.
+// The robe crosses from the wall into the moving sleeve, so both need the same palette.
+internal val galataPalette = ColorFilter.colorMatrix(
+    ColorMatrix(floatArrayOf(
+        .72f, .20f, .03f, 0f, 6f,
+        .12f, .78f, .07f, 0f, 5f,
+        .10f, .34f, .54f, 0f, 7f,
+        0f, 0f, 0f, 1f, 0f,
+    )),
+)
+
 /** The robe is part of the Galata wall. The atlas holds the moving arm and a sheet of smoke. */
 internal class CourtyardSultan(private val atlas: ImageBitmap) {
     // Both the mouthpiece and the first puff start at (715, 557) on the wall.
@@ -29,7 +42,7 @@ internal class CourtyardSultan(private val atlas: ImageBitmap) {
     private val smokePaint = Paint()
     private val cuff = Offset(822f, 610f)
     private val ferrule = Offset(836f, 595f)
-    private val sleeve = PaintedMesh(atlas, 0, 0, 16, IntRect(0, 0, 320, 320))
+    private val sleeve = PaintedMesh(atlas, 0, 0, 16, IntRect(0, 0, 320, 320), colorFilter = galataPalette)
     private val fromCuff = sleeve.points.map { Offset(704f, 534f) + it * (180f / 320f) - cuff }
     private val weights = fromCuff.map { smoothstep(0f, 33f, it.y) }
     private val hose = Path()
@@ -70,9 +83,9 @@ internal class CourtyardSultan(private val atlas: ImageBitmap) {
             897f - 35f * lower, 798f, 963f, onCarpet(886f + 13f * lower))
         hose.cubicTo(1018f + 29f * lower, onCarpet(959f + 15f * lower),
             1146f, onCarpet(954f), 1248f, onCarpet(931f))
-        drawPath(hose, Color(0x7E361A10), style = edge)
-        drawPath(hose, Color(0xF5963518), style = leather)
-        drawPath(hose, glint, style = highlight)
+        drawPath(hose, Color(0x7E361A10), style = edge, colorFilter = galataPalette)
+        drawPath(hose, Color(0xF5963518), style = leather, colorFilter = galataPalette)
+        drawPath(hose, glint, style = highlight, colorFilter = galataPalette)
     }
 
     private fun DrawScope.exhale(age: Float) {
