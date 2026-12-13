@@ -44,7 +44,7 @@ internal class MusiciansVisit(private val sound: MusiciansSound, startInside: Bo
     var inside by mutableStateOf(startInside)
         private set
     var performance by mutableStateOf<MusiciansPerformance?>(null)
-    val gaze = RoomGaze(-.03f, PI.toFloat() / 2f, -.40f, 1.16f)
+    val gaze = RoomGaze(-.03f, PI.toFloat() / 2f, -.40f, 1.16f, sensitivity = 1.3f)
     var seconds by mutableDoubleStateOf(0.0)
         private set
     var courtyardSeconds by mutableDoubleStateOf(0.0)

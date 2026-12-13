@@ -20,13 +20,14 @@ import kotlinx.coroutines.flow.first
 import kotlin.math.cos
 import kotlin.math.sin
 
-/** A drag turns by the angle it subtends at the eye, with the studio's damped follow. */
+/** Drags and scrolls share the room's sensitivity and damped follow. */
 internal class RoomGaze(
     val forwardPitch: Float,
     yawLimit: Float,
     val minPitch: Float,
     val maxPitch: Float,
     maxYaw: Float = yawLimit,
+    private val sensitivity: Float = 1f,
 ) {
     var minYaw = -yawLimit
         private set
@@ -49,7 +50,8 @@ internal class RoomGaze(
     }
 
     fun drag(delta: Offset, focal: Float) {
-        aim(target.x - delta.x / focal, target.y + delta.y / focal)
+        val turn = delta * sensitivity / focal
+        aim(target.x - turn.x, target.y + turn.y)
     }
 
     fun hold() { target = direction }
