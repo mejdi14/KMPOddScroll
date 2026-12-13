@@ -23,13 +23,14 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
-// Soften the brass toward the musicians' linen while keeping the blue-green upholstery.
-// The robe crosses from the wall into the moving sleeve, so both need the same palette.
+// Gold has a large green-minus-blue gap, unlike the teal upholstery and crimson robe.
+// Use that gap to bring the gold cushions toward the lute player's cream brocade.
+// The wall and moving sleeve share this filter so the cuff stays matched.
 internal val galataPalette = ColorFilter.colorMatrix(
     ColorMatrix(floatArrayOf(
-        .72f, .20f, .03f, 0f, 6f,
-        .12f, .78f, .07f, 0f, 5f,
-        .10f, .34f, .54f, 0f, 7f,
+        1f, -.12f, .12f, 0f, 0f,
+        0f, 1.21f, -.16f, 0f, 0f,
+        0f, .62f, .42f, 0f, 0f,
         0f, 0f, 0f, 1f, 0f,
     )),
 )
