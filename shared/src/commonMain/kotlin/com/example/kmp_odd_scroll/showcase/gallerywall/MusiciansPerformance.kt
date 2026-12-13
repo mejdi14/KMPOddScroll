@@ -158,6 +158,12 @@ private const val REAR_WALL_Z = -1.40f
 // distances below the horizon gives the screen depth with the lip at Z = 1.
 private const val LANDING_LIP = 2964f
 private const val SCREEN_Z = (LANDING_LIP - 2784f) / (2878f - 2784f)
+// The rail projects 60% of the way from the walls towards the stair lip.
+// Match the front and side planes in build_room_cubes.py.
+private const val RAIL_INSET = .40f * (SCREEN_Z - 1f)
+internal const val BALCONY_Z = 1f + RAIL_INSET
+internal const val BALCONY_WIDTH_SCALE =
+    (RIGHT_WALL_X - LEFT_WALL_X + 2f * RAIL_INSET) / ((RIGHT_WALL_X - LEFT_WALL_X) * BALCONY_Z)
 private const val DIVAN_X = LEFT_WALL_X - (SCREEN_Z - 1f)
 private const val DIVAN_REAR_Z = REAR_WALL_Z * DIVAN_X / LEFT_WALL_X
 internal const val DIVAN_CONTACT = 890f
@@ -268,7 +274,7 @@ internal class MusiciansPerformance(
         direction: Offset, audienceSeconds: Double, tossSeconds: Double,
     ) = with(scope) {
         // The first rays register the original canvas exactly. Once through it, the
-        // eye is level with the players. The rail is directly above the stair lip.
+        // eye is level with the players, looking into the recessed gallery.
         val entryScale = aperture.width / portrait.width
         val entryCenter = aperture.center + (courtyardEye - portrait.center) * entryScale
         camera.place(

@@ -38,8 +38,7 @@ Run `python3 scripts/museum/build_room_cubes.py` to rebuild both room cubemaps.
 The musicians’ courtyard uses `musicians-front-wide.webp` for the seven bays
 between its front corner columns. The original portrait sits 1314 pixels
 farther right in this study, at its original scale. The front and side walls
-share the same rail, slab and plinth heights. The balcony brackets follow the
-seven front bays and the five bays on each side.
+share the same rail, slab and plinth heights.
 
 The top stair turns at (X, Z) = (−2311/1410, 1). The cabinet base at
 row 2878 and the stair lip at row 2964 lie on one horizontal rug. Relative
@@ -47,12 +46,12 @@ to the horizon at row 2784, their projected depths put the cabinet at
 Z = (2964 − 2784)/(2878 − 2784). Both walls are therefore about 0.915
 units behind the stair. The bottom tread meets the paving at row 3197.
 
-The balcony projects one landing depth (about three metres) from each
-wall. Its front and left rails follow the stair lip. The builder projects
-the limestone underside on a horizontal plane, with ribs running from
-the column brackets to the walls. The front fascia ends at study row 500.
-The cap is 1227 − 940 pixels above it, so `BalconyGroup` anchors the
-listeners and their handfuls of petals at row 213 across all seven bays.
+The balcony projects 60% of the landing depth (about 1.8 metres).
+The blue wall beside the musicians meets the front lip at Z ≈ 1.366.
+Its narrow return meets the recessed green wall. The exposed underside
+uses one horizontal plane with continuous limestone grain and shading.
+`BalconyGroup` projects the seven bays and the cap at the same depth
+so the listeners and their handfuls of petals stay on the rail.
 
 `Courtyard.carpet` projects a single repeat from the musicians’ rug onto
 both runs. The five bays over the sultan run parallel to the Galata

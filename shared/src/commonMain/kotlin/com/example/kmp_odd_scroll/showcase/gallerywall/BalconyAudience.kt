@@ -15,12 +15,14 @@ private const val CELL = 448
 private const val CELL_HEIGHT = 512
 private const val LEDGE_ROW = 416f
 internal const val THROW_HAND_RELIEF = .08f
-// The lip at Z = 1 is row 500. The stone cap is 287 study pixels above it
-// (Courtyard.LIP_ROW and FASCIA in build_room_cubes.py).
-private const val RAIL_Y = 500f - (1227f - 940f)
+// Project the cap and the midpoint of the seven bays onto the same
+// study plane as the hands and petals. The cap is 287 px above the fascia.
+private const val RAIL_Y = 2784f - (2784f - 500f + 1227f - 940f) / BALCONY_Z
+private const val BAY_CENTER = (135f + 4875f) / 2f
+private const val RAIL_CENTER = 1132f + (BAY_CENTER - 2446f) / BALCONY_Z
 
 internal enum class BalconyGroup(
-    val slot: Int, centerX: Int, private val width: Int, studyHeight: Int, val faces: List<PaintedFace>,
+    val slot: Int, centerX: Int, studyWidth: Int, studyHeight: Int, val faces: List<PaintedFace>,
     val wave: BalconyWave? = null,
 ) {
     Family(0, 484, 338, 422, listOf(PaintedFace(287, 173, 283, 201, 42), PaintedFace(333, 271, 333, 293, 32)), BalconyWave.Boy),
@@ -31,10 +33,9 @@ internal enum class BalconyGroup(
     Fan(6, 1242, 233, 336, listOf(PaintedFace(379, 214, 362, 248, 43))),
     Couple(7, 4505, 375, 466, listOf(PaintedFace(88, 253, 102, 284, 43), PaintedFace(251, 247, 266, 273, 37)), BalconyWave.Woman);
 
-    // All seven bays now span the stair lip. Compensate for the steeper
-    // view from below, keeping the resting elbows fixed on the cap.
-    private val height = studyHeight * 1.5f
-    private val left = centerX - width / 2f - 1314f
+    private val width = studyWidth * BALCONY_WIDTH_SCALE
+    private val height = studyHeight * 1.5f / BALCONY_Z
+    private val left = RAIL_CENTER + (centerX - BAY_CENTER) * BALCONY_WIDTH_SCALE - width / 2f
 
     // The listeners lean out from the rail. Reproject their nearer heads and
     // shoulders onto the registered facade so the outer bays keep their shape
