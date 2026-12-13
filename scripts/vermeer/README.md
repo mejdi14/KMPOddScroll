@@ -48,7 +48,7 @@ units behind the stair. The bottom tread meets the paving at row 3197.
 
 The balcony projects 60% of the landing depth (about 1.8 metres).
 The blue wall beside the musicians meets the front lip at Z ≈ 1.366.
-Its narrow return meets the recessed green wall. The exposed underside
+Its vine border meets the green tiles directly. The exposed underside
 uses one horizontal plane with continuous limestone grain and shading.
 `BalconyGroup` projects the seven bays and the cap at the same depth
 so the listeners and their handfuls of petals stay on the rail.

@@ -923,7 +923,7 @@ class Courtyard:
         self.blue_wall = self.right_x + self.LANDING_DEPTH
         self.right_rail = self.blue_wall - self.DEPTH
         # The blue wall beneath the three right bays is flush with the lip.
-        self.blue_edge_x = (self.BLUE_EDGE - cx) * self.FRONT_RAIL / focal
+        self.blue_edge_slope = (self.BLUE_EDGE - cx) / focal
         self.right_post = self.blue_wall / self.FRONT_RAIL
         self.right_front = self.right_x / self.right_post
         self.right_rear = self.right_x * self.BACK_WALL / self.blue_wall
@@ -999,7 +999,8 @@ class Courtyard:
         """One uninterrupted limestone surface, including the corner returns."""
         stone = grain(self.limestone, x * 750, z * 750)
         gap = np.minimum.reduce((x - WALL_X, self.blue_wall - x, WALL_Z - z, z - self.BACK_WALL))
-        blue_gap = np.hypot(np.maximum(0, self.blue_edge_x - x), np.maximum(0, self.FRONT_RAIL - z))
+        blue_gap = np.hypot(np.maximum(0, self.blue_edge_slope * z - x),
+                            np.maximum(0, self.FRONT_RAIL - z))
         gap = np.minimum(gap, blue_gap)
         light = .64 + .36 * smooth(0, self.DEPTH, gap)
         return stone * light[:, None]
@@ -1020,16 +1021,10 @@ class Courtyard:
         high = blue & (v < CourtyardFloor.PORTRAIT_Y)
         v[high] = np.interp(v[high], [top, CourtyardFloor.PORTRAIT_Y],
                             [1300, CourtyardFloor.PORTRAIT_Y])
-        paint = sample(self.front, u, v)
-        # The narrow side face runs from the leading vine back to the
-        # green tiles. Fade into the registered painting above the lute.
-        rear = cx + focal * self.blue_edge_x / WALL_Z
-        edge = (u < self.BLUE_EDGE) & (u > rear) & (v < CourtyardFloor.PORTRAIT_Y)
-        depth = (self.BLUE_EDGE - u[edge]) / (self.BLUE_EDGE - rear)
-        reveal = sample(self.front, 2010 - depth * 400, np.maximum(v[edge], 1410))
-        reveal *= (.83 - .42 * depth)[:, None]
-        paint[edge] = blend(paint[edge], reveal, 1 - smooth(2100, CourtyardFloor.PORTRAIT_Y, v[edge]))
-        return paint
+        # Keep the painted vine's pale fringe out of the green tile field.
+        green = ~blue & (v < CourtyardFloor.PORTRAIT_Y)
+        u[green] = np.minimum(u[green], 2733)
+        return sample(self.front, u, v)
 
     def left_plinth_u(self, z):
         return 756 + mirror(13 * 70 * (1 - z) / (1 - self.rear_z), 7 * 70)
@@ -1204,10 +1199,10 @@ class Courtyard:
         # Meet the underside at the same height on all four walls. The
         # lower studies retain their original registration at eye level.
         outer_x = np.maximum(x / WALL_X, x / self.blue_wall)
-        outer_z = np.maximum(z / WALL_Z, z / self.BACK_WALL)
-        # A ray reaches the projecting blue section only once it has
-        # crossed both its front plane and its left return.
-        outer_z = np.maximum(outer_z, np.minimum(z / self.FRONT_RAIL, x / self.blue_edge_x))
+        # Join the green tiles directly to the vine, with no shaded side
+        # face. The blue wall still meets the leading edge of the balcony.
+        front_z = np.where(x >= self.blue_edge_slope * z, self.FRONT_RAIL, WALL_Z)
+        outer_z = np.maximum(z / front_z, z / self.BACK_WALL)
         wall_height = y / np.maximum(.0001, np.maximum(outer_x, outer_z))
         wall = ~floor & (wall_height < self.HEIGHT)
         front = wall & ~side & (z > 0)
