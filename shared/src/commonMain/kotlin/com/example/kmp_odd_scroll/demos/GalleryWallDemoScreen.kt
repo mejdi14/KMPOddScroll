@@ -41,6 +41,8 @@ import org.jetbrains.compose.resources.decodeToImageBitmap
 import org.jetbrains.compose.resources.getDrawableResourceBytes
 import org.jetbrains.compose.resources.getSystemResourceEnvironment
 
+enum class GalleryStart { Wall, VermeerInspection, Musicians }
+
 /**
  * Museum paintings hung whole at their own aspect, ordered so that no painting sits
  * beside one of its own colours — yellow, blue, orange, green, pink, teal, gold
@@ -73,12 +75,12 @@ import org.jetbrains.compose.resources.getSystemResourceEnvironment
  */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-fun GalleryWallDemoScreen(startInsideMusicians: Boolean = false) {
+fun GalleryWallDemoScreen(start: GalleryStart = GalleryStart.Wall) {
     val palette = LocalPalette.current
-    val state = rememberGalleryWallScrollState(walkIn = !startInsideMusicians)
+    val state = rememberGalleryWallScrollState(walkIn = start == GalleryStart.Wall)
     val frame = remember { gilt(YELLOW_GOLD, Shell) }
     var startingAt by remember {
-        mutableStateOf(if (startInsideMusicians) museum.indices.first { museum[it].name == VERMEER } else null)
+        mutableStateOf(if (start == GalleryStart.Wall) null else museum.indices.first { museum[it].name == VERMEER })
     }
     BackHandler(enabled = state.looking) {
         if (state.inspected && !state.inside) state.uninspect() else state.leave()
@@ -90,16 +92,20 @@ fun GalleryWallDemoScreen(startInsideMusicians: Boolean = false) {
     val baseItems = remember(pictures) {
         pictures?.let { images -> museum.map { it.hang(images) } }
     }
-    // The courtyard is inside the chess room in Vermeer's studio. Prepare
-    // that route behind the loader so Back can retrace it without a walk in.
+    // Both direct starts need Vermeer's painting ready before the loader fades.
     val selected = startingAt ?: if (state.looking && state.arrived) state.subject.mod(museum.size) else null
     var loaded by remember { mutableStateOf<Pair<Int, GalleryWallItem>?>(null) }
     LaunchedEffect(baseItems, selected) {
         if (baseItems != null && selected != null && selected != loaded?.first) {
             loaded = selected to museum[selected].loadDetails(baseItems[selected])
             if (startingAt != null) {
-                // Face The Chess Players when the visitor returns to the studio.
-                state.startInside(selected, Hang(baseItems, frame), yaw = -1.07f, pitch = .16f)
+                val hang = Hang(baseItems, frame)
+                if (start == GalleryStart.Musicians) {
+                    // Face The Chess Players when the visitor returns to the studio.
+                    state.startInside(selected, hang, yaw = -1.07f, pitch = .16f)
+                } else {
+                    state.startInspected(selected, hang)
+                }
                 startingAt = null
             }
         }
@@ -124,7 +130,7 @@ fun GalleryWallDemoScreen(startInsideMusicians: Boolean = false) {
                 stepInsideLabel = if (selected?.let(museum::get)?.name == VERMEER) "Step inside" else null,
                 state = state,
                 detailsReady = selected != null && selected == loaded?.first,
-                startInsideMusicians = startInsideMusicians,
+                startInsideMusicians = start == GalleryStart.Musicians,
                 onWallReady = { drawn = true },
             )
         }

@@ -39,12 +39,13 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.kmp_odd_scroll.demos.GalleryStart
 import com.example.kmp_odd_scroll.demos.GalleryWallDemoScreen
 import com.example.kmp_odd_scroll.home.HomeScreen
 
 internal const val HOME_TITLE = "Odd Scroll"
 private const val HOME_ROUTE = "home"
-private const val MUSICIANS_ROUTE = "two_musician_girls"
+private const val VERMEER_INSPECTION_ROUTE = "the_art_of_painting_inspection"
 
 @Composable
 fun App() {
@@ -62,8 +63,8 @@ fun App() {
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 private fun CatalogLayout(split: Boolean, dark: Boolean, onToggleTheme: () -> Unit) {
-    var route by rememberSaveable { mutableStateOf<String?>(MUSICIANS_ROUTE) }
-    val catalogRoute = if (route == MUSICIANS_ROUTE) GALLERY_WALL_ROUTE else route
+    var route by rememberSaveable { mutableStateOf<String?>(VERMEER_INSPECTION_ROUTE) }
+    val catalogRoute = if (route == VERMEER_INSPECTION_ROUTE) GALLERY_WALL_ROUTE else route
     val demo = scrollDemos.find { it.route == catalogRoute } ?: if (split) scrollDemos.first() else null
     if (split && demo != null && catalogRoute != demo.route) {
         // The initial wide selection follows the user into a narrower window.
@@ -107,7 +108,11 @@ private fun CatalogLayout(split: Boolean, dark: Boolean, onToggleTheme: () -> Un
             if (demo != null) {
                 DemoPane(Modifier.weight(1f).fillMaxHeight()) {
                     screens.SaveableStateProvider(route ?: demo.route) {
-                        if (route == MUSICIANS_ROUTE) GalleryWallDemoScreen(startInsideMusicians = true) else demo.screen()
+                        if (route == VERMEER_INSPECTION_ROUTE) {
+                            GalleryWallDemoScreen(GalleryStart.VermeerInspection)
+                        } else {
+                            demo.screen()
+                        }
                     }
                     if (split) {
                         PageCurtain(curtain)

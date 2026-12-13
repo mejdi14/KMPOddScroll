@@ -19,11 +19,9 @@ Carousels, 3D racks and liquid-glass lists — each one a single composable that
 
 ## Museum
 
-The demo opens inside Osman Hamdi Bey’s *Two Musician Girls*. Choose **‹ Chess room**
-and then **‹ Studio** to return to Vermeer’s studio.
-
-Scroll through a gallery of framed paintings, lift a painting off the wall for
-a closer look, and step inside Vermeer's *The Art of Painting* to explore the studio.
+The demo opens in the inspection view for Vermeer’s *The Art of Painting*.
+Choose **Step inside** to explore the studio. Choose **Exit** once to
+restore the frame and glass, then again to browse the gallery.
 
 https://github.com/user-attachments/assets/08fc9408-3106-4a72-b8d9-e6f51ac9ae1a
 

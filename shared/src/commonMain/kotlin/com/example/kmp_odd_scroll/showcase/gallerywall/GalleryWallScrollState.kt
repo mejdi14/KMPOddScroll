@@ -257,8 +257,8 @@ class GalleryWallScrollState internal constructor(walkIn: Boolean = true) {
     /** The painting the walk is towards, or would be: the one in the middle until it starts. */
     internal val subject: Int get() = if (looking || walk > 0f) visited else centred
 
-    /** Start at the end of the usual walk so backing out follows the same route. */
-    internal fun startInside(index: Int, hang: Hang, yaw: Float, pitch: Float) {
+    /** Start with the painting centred and its frame and glass already off. */
+    internal fun startInspected(index: Int, hang: Hang) {
         visited = index
         centred = index
         position = hang.centre(index)
@@ -269,14 +269,19 @@ class GalleryWallScrollState internal constructor(walkIn: Boolean = true) {
         arrived = true
         canLook = false
         resting = false
+        inspected = true
+        apart = 1f
+        lift = 1f
+        tick++
+    }
+
+    internal fun startInside(index: Int, hang: Hang, yaw: Float, pitch: Float) {
+        startInspected(index, hang)
         if (supportsHardwareMeshes) {
             this.yaw = yaw
             this.pitch = pitch
             look[0] = yaw
             look[1] = pitch
-            inspected = true
-            apart = 1f
-            lift = 1f
             entryWave = ENTRY_WAVES
             inside = true
             stepping = true
@@ -284,7 +289,6 @@ class GalleryWallScrollState internal constructor(walkIn: Boolean = true) {
             route = 1f
             routeTo = 1f
         }
-        tick++
     }
 
     /** Slides painting [index] to the middle. Unwrapped, so it can go either way round. */
