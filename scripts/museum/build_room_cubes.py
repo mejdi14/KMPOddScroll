@@ -480,6 +480,7 @@ class ChessRoom:
 
 class CourtyardFloor:
     FRONT_CONTACT = 3154
+    STAIR_TOE = 3197
     LEFT_CONTACT = 944
     RIGHT_CONTACT = 929
     PORTRAIT_X = 2062
@@ -621,7 +622,7 @@ class CourtyardFloor:
         u = cx + focal * x / depth
         v = cy + (self.FRONT_CONTACT - cy) / depth
         stair = np.interp(u, [0, 1300, 1360, 2115, 2190, 5015],
-                          [3163, 3185, 3197, 3198, 3162, 3162])
+                          [3163, 3185, self.STAIR_TOE, 3198, 3162, 3162])
         threshold = 1 - smooth(stair, stair + 22, v)
         hem = np.interp(u, [2062, 2170, 4220, 4360], [3270, 3272, 3263, 3261])
         # Feather outside the rug's slanted ends and just below its fringe.
@@ -935,36 +936,55 @@ class Courtyard:
         opacity = np.where(v < self.SOFFIT, 1, smooth(42, 95, stone[:, 0]))
         color[band] = blend(color[band], stone, opacity)
 
-    def finish_landing(self, color, ray):
-        # Turn the front elevation through 90 degrees about the meeting
-        # point of the two lips (X = -1, Z = 1). The same rays now meet
-        # the carpet at 2908..2964 and the steps at 2964..3197 on both runs.
-        x, y, z = ray
+    def finish_landing(self, color, px, pz, wall_v, landing_walls, floor):
+        """Return the musicians' stairs along the left wall, starting under the corner post."""
         _, focal, cx, cy = COURTYARD
-        depth = np.maximum(-x, .0001)
-        v = cy - focal * y / depth
-        side = (x < 0) & (z < -x) & (z >= self.rear_z * depth) & (v > 2880) & (v < 3214)
-        along = z[side] / depth[side]
-        row = v[side]
-        # Continue the uncarpeted marble tread from beside the musicians'
-        # runner. Keep its painted joints and let the daylight cross the stone.
-        across = focal * (1 - along)
-        stone_u = 610 + mirror(cx - focal - 610 - across, 436)
-        stone = sample(self.front, stone_u, np.maximum(row, 2964))
-        height = np.maximum(0, (CourtyardFloor.FRONT_CONTACT - row) / focal)
-        stone = garden_light(stone, along, -1 - self.left_x, height)
-        # The Galata layer covers most of the carpet. Carry the cabinet rug
-        # around the exposed corner between its right edge and the divan.
-        rug_u = cx - focal + mirror(across, 470)
-        # Stop the horizontal carpet against the rear wall, and tuck the
-        # other end under the corner post instead of exposing the old plinth.
-        back = np.minimum(2908, cy + (self.PLINTH - cy) * np.maximum(along, -1 / self.left_x))
-        back = np.maximum(back, cy + (2964 - cy) * along / self.rear_z)
-        rug = sample(self.front, rug_u, np.clip(row, 2908, 2964))
-        rug *= (.72 + .28 * smooth(back, back + 16, row))[:, None]
-        landing = blend(rug, stone, smooth(2962, 2966, row))
-        color[side] = blend(color[side], landing,
-                            smooth(back - 3, back + 2, row) * (1 - smooth(3197, 3214, row)))
+        # The cabinet rug continues to the corner post and under the divan.
+        # The Galata painting registers its carpet lip at this same height.
+        lip = 2964
+        u = cx + focal * (px + pz - 1)
+        carpet = landing_walls & (u < 1160) & (wall_v > 2905) & (wall_v < lip)
+        row = wall_v[carpet]
+        rug = sample(self.front, 1160 + mirror(u[carpet] - 1160, 340), np.clip(row, 2908, lip))
+        rug *= (.72 + .28 * smooth(2908, 2924, row))[:, None]
+        fade = smooth(2905, 2910, row) * (1 - smooth(1120, 1160, u[carpet]))
+        color[carpet] = blend(color[carpet], rug, fade)
+
+        # The toe is on the floor. Recover its Z from the
+        # pinhole projection and split the run into two equal treads.
+        floor_drop = CourtyardFloor.FRONT_CONTACT - cy
+        run = 1 - floor_drop / (CourtyardFloor.STAIR_TOE - cy)
+        near_wall = np.minimum(px - self.left_x, 1 - pz) < run + .05
+        # Extend the intact marble strip beside the runner to the left.
+        start, end = 610, 1046
+        join = start + 40
+        steps = near_wall & (wall_v >= lip) & (px < 0) & (focal * px < (join - cx) * pz)
+        x, z, drop = px[steps], pz[steps], wall_v[steps] - cy
+
+        # Each step is an L-shaped solid. The ray must cross both its top
+        # and either vertical face. Stop at the first solid along the ray
+        # to the room surface (t = 1), including at the rear wall.
+        t = np.full_like(x, np.inf)
+        for inset, top in ((0, lip), (run / 2, 3064), (run, 3160)):
+            face = np.minimum((1 - inset) / np.maximum(z, .0001), (self.left_x + inset) / x)
+            tread = (top - cy) * (1 - inset) / drop
+            t = np.minimum(t, np.maximum(face, tread))
+
+        # Feather the contact shadow onto the floor, but stop at the rear wall.
+        opacity = np.where(floor[steps], 1 - smooth(1, 1.035, t), 1 - smooth(1, 1.002, t))
+
+        # Unfold the two runs about their shared corner at each depth.
+        # The front projects back to its original study pixels exactly.
+        x, z = x * t, z * t
+        inward = x - self.left_x
+        depth = 1 - np.minimum(inward, 1 - z)
+        row = cy + drop * t / depth
+        stone_u = cx + focal * (x + z - depth) / depth
+        stone = sample(self.front, start + mirror(stone_u - start, end - start), row)
+        # The two walls shade the inside corner most strongly at the top.
+        stone *= (.88 + .12 * smooth(0, .20, np.maximum(inward, 1 - z)))[:, None]
+        stone = garden_light(stone, z, inward, np.maximum(0, floor_drop - drop * t) / focal)
+        color[steps] = blend(color[steps], stone, opacity * (1 - smooth(start, join, stone_u)))
 
     def __call__(self, ray):
         x, y, z = ray
@@ -1032,7 +1052,7 @@ class Courtyard:
                                   self.pixel_step)
         sun = floor & (px < self.left_x + 1.12)
         color[sun] = garden_light(color[sun], pz[sun], px[sun] - self.left_x, 0)
-        self.finish_landing(color, ray)
+        self.finish_landing(color, px, pz, wall_v, front | left, floor)
         color[sky] = daylight_sky(x[sky], y[sky], z[sky])
         return color
 

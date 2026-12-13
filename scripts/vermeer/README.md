@@ -41,7 +41,11 @@ farther right in this study, at its original scale. The front and side walls
 share the same rail, slab and plinth heights. The balcony brackets follow the
 seven front bays and the five bays on each side. The Galata alcove fits
 between the left corner posts. Its centre sits at Z = −0.20 in
-`MusiciansPerformance`. The rug and thresholds meet on one horizontal paving plane.
+`MusiciansPerformance`. The landing turns under the front left post at
+(X, Z) = (−2311/1410, 1). Row 962 of the Galata carpet and row 2964 of
+the front study share a height of (3154 − 2964)/1410 above the paving.
+The bottom step meets the floor at row 3197, giving the two treads a
+combined depth of 1 − (3154 − 2784)/(3197 − 2784) on each wall.
 
 The empty arcade study supplies the plaster behind the animated listeners.
 Run `python3 scripts/musicians/balcony.py` to prepare the eight groups from

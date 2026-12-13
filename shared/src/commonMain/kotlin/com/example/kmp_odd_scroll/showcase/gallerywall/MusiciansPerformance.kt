@@ -233,12 +233,12 @@ internal class MusiciansPerformance(
         focal = 1.34f * fountainPixelsPerUnit, yaw = PI.toFloat(),
     )
     private val fountainBounds = Rect(0f, 0f, wallFountain.width.toFloat(), wallFountain.height.toFloat())
-    // The carpet runs from row 890 under the divan to 962 at the lip.
-    // Register the lip on the same ray as the front landing (row 2964).
-    // The cube carries the steps around the corner at X = -1, Z = 1.
+    // Row 962 of the divan carpet meets the landing at front-study row 2964.
+    // Both lips have the same world height. SideWallPainting projects that
+    // height from the more distant left wall, as in Courtyard.finish_landing.
     private val alcove = SideWallPainting(
-        galata, x = LEFT_WALL_X, z = -.20f,
-        baseHeight = (370f - abs(LEFT_WALL_X) * (2964f - 2784f)) / 1410f,
+        galata, x = LEFT_WALL_X, z = (1f + REAR_WALL_Z) / 2f,
+        baseHeight = (3154f - 2964f) / 1410f,
         bottomPadding = galata.height - 962f,
         pixelsPerUnit = galata.width / (1f - REAR_WALL_Z - 2f * .024f),
     )
