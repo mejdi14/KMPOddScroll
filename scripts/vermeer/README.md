@@ -49,9 +49,15 @@ units behind the stair. The three left balcony bays and their listeners
 follow the recessed corner post. The bottom tread meets the paving at row 3197.
 
 `Courtyard.carpet` projects a single repeat from the musicians’ rug onto
-both runs. The Galata layer meets it at row 890. Only the furnishings and
-robe below that line remain opaque. `CourtyardSultan` uses the packed height
-of this strip to keep the animated hose attached to the brass fitting.
+both runs. The five bays over the sultan and the Galata painting share
+one plane. The rear post stays on the original sightline to the jamb.
+At a yaw of −90° the rail, frieze and divan are level across the view.
+
+The wall meets the rug at Galata row 890. The divan projects 46% of the
+way across the rug. `divan_end` uses that depth to project its foot and
+the cylindrical bolster from the fixed eye. The remaining carpet shows
+through the transparent strip below row 890. `CourtyardSultan` uses the
+strip height to keep the animated hose attached to the brass fitting.
 
 The empty arcade study supplies the plaster behind the animated listeners.
 Run `python3 scripts/musicians/balcony.py` to prepare the eight groups from

@@ -167,12 +167,12 @@ private fun courtyardFocal(width: Float, height: Float) = maxOf(width * .52f, he
 
 internal fun RoomGaze.fitCourtyard(viewport: IntSize) {
     if (viewport.width == 0 || viewport.height == 0) return
-    // Stop the outer edge of a level view at the end of each side wall.
-    // On narrow screens the eye need go no farther than the sultan or window.
+    // Let even the widest view face the divan squarely. A narrow view
+    // can keep turning until the sultan or the window is in frame.
     val focal = courtyardFocal(viewport.width.toFloat(), viewport.height.toFloat())
     val halfView = atan2(viewport.width * .5f, focal)
     setYawLimits(
-        maxOf(-1.95f, atan2(LEFT_WALL_X, REAR_WALL_Z) + halfView),
+        (atan2(LEFT_WALL_X, REAR_WALL_Z) + halfView).coerceIn(-1.95f, -PI.toFloat() / 2f),
         minOf(2.06f, atan2(RIGHT_WALL_X, REAR_WALL_Z) - halfView),
     )
 }

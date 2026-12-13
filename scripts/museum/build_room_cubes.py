@@ -735,13 +735,88 @@ def build_wall_layer(study, output, size, scale, *, ledge=False):
     Image.alpha_composite(backing, layer).save(output, quality=97, method=6)
 
 
+def galata_elevation(wall):
+    """Register the two gilded rails, leaving the portrait and its rig at native scale."""
+    u = np.arange(wall.shape[1], dtype=np.float32)
+    v = np.arange(620, dtype=np.float32)[:, None]
+    # Lower edge of the floral frieze, and centreline of the tapestry rod.
+    trim = np.interp(u, [0, 550, 950, 1250, 1550, 1950, 2250, 2592],
+                     [121, 121, 119, 116, 110, 107, 102, 97])
+    rod = np.interp(u, [0, 1090, 1140, 2050, 2100, 2592], [181, 181, 192, 161, 168, 168])
+    offset = (trim - 121) * np.minimum(1, v / 121)
+    offset += (rod - 181 - offset) * np.clip((v - 121) / 60, 0, 1)
+    offset *= 1 - smooth(181, 620, v)
+    wall[:620] = sample(wall, u, v + offset)
+
+
+def divan_end(wall, contact, scale, height):
+    """Project the padded rail and crosswise bolster onto the fixed-eye Galata layer."""
+    width = wall.shape[1]
+    # The front of the seat is partway across the rug. Project the base
+    # and both ends of a roll normal to the wall with the same depth ratio.
+    depth = .46 * (WALL_Z - 1)
+    ratio = -WALL_X / (-WALL_X - depth)
+    eye_u = width / 2 - (1 + DIVAN_REAR_Z) * scale / 2
+    eye_v = contact - (LANDING_BACK - COURTYARD[3]) * scale / COURTYARD[1]
+    base = eye_v + (contact - eye_v) * ratio
+    end = width - .065 * scale
+    radius = 57
+    cx, cy = end - radius, 784 - radius
+    back = eye_u + (cx - eye_u) / ratio
+
+    # Leave space for the roll after the last cushion, and continue the
+    # exposed green tile field down to the rug behind it.
+    brocade = wall[668:768, 1610:1858].copy()
+    v, u = np.mgrid[630:contact, 1580:width].astype(np.float32)
+    # Reflect about tile centres so the exposed hexagons close at the join.
+    field = sample(wall, 2403 + np.abs(u - 2403), 2 * 607 - v)
+    pillows = sample(wall, 1580 + (u - 1580) * (2350 - 1580) / (back - 1580), v)
+    seat = wall[630:contact, 1580:]
+    pillows = blend(pillows, field, smooth(back - 4, back, u))
+    seat[:] = blend(seat, pillows, smooth(630, 632, v) * (1 - smooth(780, 786, v)))
+    seam = end - u - np.maximum(0, 798 - v) ** 2 / 22
+    shade = .58 + .42 * smooth(0, 60, -seam)
+    seat[:] = blend(seat, field * shade[..., None], (1 - smooth(-1, 1, seam)) * smooth(780, 786, v))
+    corner = smooth(end - 26, end, u) * smooth(782, 792, v) * (1 - smooth(end, end + 2, u))
+    seat *= (1 - .38 * corner)[..., None]
+
+    # Intersect each viewing ray with the cylindrical upholstery. Depth
+    # along the ray runs from 1 at the round cap to ratio at the wall.
+    dx, dy = u - eye_u, v - eye_v
+    a = dx * dx + dy * dy
+    b = dx * (cx - eye_u) + dy * (cy - eye_v)
+    c = (cx - eye_u) ** 2 + (cy - eye_v) ** 2 - radius ** 2
+    t = np.clip((b - np.sqrt(np.maximum(0, b * b - a * c))) / a, 1, ratio)
+    ny = (dy * t + eye_v - cy) / radius
+    along = (ratio - t) / (ratio - 1)
+    # Wrap the empty brocade of the long pillow around the roll. Its
+    # round end uses the rosette under the sultan's elbow.
+    cloth = sample(brocade, (brocade.shape[1] - 1) * along, 49 + 48 * ny)
+    cloth *= (.75 - .41 * ny)[..., None]
+    cap = np.hypot(u - cx, v - cy)
+    rosette = sample(wall, 615 + 55 * (u - cx) / radius, 732 + 51 * (v - cy) / radius)
+    roll = blend(cloth, rosette, 1 - smooth(radius - 1, radius, cap))
+    nearest = np.clip(b / a, 1, ratio)
+    edge = np.hypot(dx * nearest + eye_u - cx, dy * nearest + eye_v - cy) - radius
+    seat *= (.52 + .48 * smooth(0, 18, edge))[..., None]
+    seat[:] = blend(seat, roll, 1 - smooth(-.8, .8, edge))
+
+    # A recessed braid continues under the props. Its contact shadow is
+    # transparent so the courtyard carpet shows through right up to the foot.
+    v, u = np.mgrid[contact:height, :width].astype(np.float32)
+    braid = sample(wall, 1460 + mirror(u - 1460, 990), 875 + 14 * (v - contact) / (base - contact))
+    mask = (1 - smooth(base - 1, base, v)) * (1 - smooth(end - 10, end - 8, u))
+    shade = (1 - smooth(base, base + 10, v)) * (1 - smooth(end - 8, end + 22, u))
+    rgb = blend(np.array([23, 14, 11]), braid * .84, mask)
+    return Image.fromarray(np.uint8(np.dstack((rgb, 255 * np.maximum(.7 * shade, mask)))))
+
+
 def build_galata(output):
-    # This study is already a straight elevation. Keep the portrait at native
-    # resolution so the moving hand registers directly against the painted lips.
-    # Row 890 is the divan's contact with the landing. Retain the curtain,
-    # table feet, robe and hookah below it, leaving the old rug transparent.
+    # Keep the curtain, table feet, robe and hookah below the original
+    # wall contact, leaving the old rug transparent.
     width, contact = 2592, 890
     wall = room_study("musicians-galata.webp", (width, 1045))
+    galata_elevation(wall)
     feet = Image.new("L", (width, 80))
     trace = ImageDraw.Draw(feet)
     trace.polygon([(0, 0), (150, 0), (163, 19), (123, 30), (86, 35), (62, 33),
@@ -765,13 +840,15 @@ def build_galata(output):
     scale = width / (1 - 2 * CORNER_POST - DIVAN_REAR_Z)
     reach = scale * (WALL_X / LANDING_X - 1) * (LANDING_BACK - COURTYARD[3]) / COURTYARD[1]
     height = contact + int(reach) - 2
-    layer = Image.fromarray(np.uint8(wall[:height])).convert("RGBA")
+    foot = divan_end(wall, contact, scale, height)
+    layer = Image.fromarray(np.uint8(np.clip(wall[:height], 0, 255))).convert("RGBA")
     props = Image.fromarray(np.uint8(wall[contact:contact + feet.height]))
     props.putalpha(feet.filter(ImageFilter.GaussianBlur(.7)))
     shadow = Image.new("RGBA", feet.size, (25, 16, 11))
     shadow.putalpha(feet.filter(ImageFilter.GaussianBlur(5)).point(lambda a: a * .65))
     props = Image.alpha_composite(shadow, props)
-    layer.paste(props.resize((width, height - contact), Image.Resampling.LANCZOS), (0, contact))
+    foot.alpha_composite(props.resize(foot.size, Image.Resampling.LANCZOS))
+    layer.paste(foot, (0, contact))
     x = np.arange(width, dtype=np.float32) + .5
     y = np.arange(height, dtype=np.float32)[:, None] + .5
     edge = np.minimum(np.minimum(x, width - x), y)
@@ -844,8 +921,9 @@ class Courtyard:
         scale = (pivot - self.FRONT_COLUMNS[0]) / (pivot - cx - focal * POST_X)
         return np.where(u < pivot, pivot + (u - pivot) * scale, u)
 
-    def side_bay(self, z):
-        return 5 * (1 - z) / (1 - self.rear_z)
+    @staticmethod
+    def side_bay(z, rear=COURTYARD_REAR_Z):
+        return 5 * (1 - z) / (1 - rear)
 
     def left_plinth_u(self, z):
         return 756 + mirror(13 * 70 * (1 - z) / (1 - self.rear_z), 7 * 70)
@@ -960,7 +1038,8 @@ class Courtyard:
         # same corner so the bases, the alcove and the balcony turn together.
         _, focal, cx, _ = COURTYARD
         wall = front | sides
-        gap = np.where(sides, np.minimum(1 - pz, pz - self.rear_z),
+        rear = np.where(px < 0, DIVAN_REAR_Z, self.rear_z)
+        gap = np.where(sides, np.minimum(1 - pz, pz - rear),
                        np.minimum(px - POST_X, self.right_x - px))
         post = wall & (wall_v >= self.SOFFIT) & (gap < CORNER_POST)
         color[post] = sample(self.front, 138 - (CORNER_POST - gap[post]) * focal, wall_v[post])
@@ -971,7 +1050,7 @@ class Courtyard:
         band = wall & (wall_v >= self.FASCIA) & (wall_v < self.BRACKET_END)
         v = wall_v[band]
         bays = len(self.FRONT_COLUMNS) - 1
-        bay = np.where(sides[band], self.side_bay(pz[band]),
+        bay = np.where(sides[band], self.side_bay(pz[band], rear[band]),
                        np.interp(self.front_column(px[band]), self.FRONT_COLUMNS, range(bays + 1)))
         bay_width = (self.FRONT_COLUMNS[-1] - self.FRONT_COLUMNS[0]) / bays
         u = 2506 - np.abs(bay - np.rint(bay)) * bay_width
@@ -1054,21 +1133,27 @@ class Courtyard:
     def __call__(self, ray):
         x, y, z = ray
         _, focal, cx, cy = COURTYARD
-        # Interpolate the side elevation between the new front post and
-        # the registered rear post. Its top and rail meet both cornices.
-        slope = (POST_X - self.left_x) / (1 - self.rear_z)
-        side_depth = np.maximum((x - slope * z) / (POST_X - slope), x / self.right_x)
+        # The entire left arcade lies on the Galata plane. Its rear post
+        # keeps the same bearing as the jamb on the original paving.
+        side_depth = np.maximum(x / POST_X, x / self.right_x)
+        side = side_depth > np.maximum(z, z / np.where(x < 0, DIVAN_REAR_Z, self.rear_z))
         end_depth = np.maximum(z, z / self.rear_z)
         floor_depth = -y * focal / (CourtyardFloor.FRONT_CONTACT - cy)
         # The lower paving still stops at the original stair, so use its
         # footprint before intersecting the recessed elevations.
         floor = floor_depth >= np.maximum(np.maximum(x / LANDING_X, x / self.right_x), end_depth)
-        distance = 1 / np.maximum(.0001, np.where(floor, floor_depth, np.maximum(side_depth, end_depth)))
+        depth = np.where(side, side_depth, end_depth)
+        distance = 1 / np.maximum(.0001, np.where(floor, floor_depth, depth))
         px, py, pz = x * distance, y * distance, z * distance
         wall_v = cy - py * focal
+        # Join the rear cornice to both posts. Inverse depth interpolates
+        # linearly across the rear study. Keep the door and paving fixed.
+        rear = ~floor & ~side & (z < 0) & (wall_v < cy)
+        along = (px[rear] - self.left_x) / (self.right_x - self.left_x)
+        ratio = (1 - along) * self.rear_z / DIVAN_REAR_Z + along
+        wall_v[rear] = cy + (wall_v[rear] - cy) / ratio
         sky = (wall_v < 0) & ~floor
         wall = ~(floor | sky)
-        side = side_depth > end_depth
         front = wall & ~side & (z > 0)
         left = wall & side & (x < 0)
         right = wall & side & (x > 0)
@@ -1084,7 +1169,7 @@ class Courtyard:
         front_v[tips] = 2 * self.BRACKET_END - front_v[tips]
         color[front] = sample(self.front, front_u, front_v)
 
-        left_u = np.interp(self.side_bay(pz[left]), range(6), self.LEFT_COLUMNS)
+        left_u = np.interp(self.side_bay(pz[left], DIVAN_REAR_Z), range(6), self.LEFT_COLUMNS)
         left_v = np.interp(wall_v[left], self.LEVELS, self.LEFT_ROWS)
         original = sample(self.left, left_u, left_v)
         light = sample(self.left_green_light, 904 + mirror(left_u, 290), left_v - 440)
