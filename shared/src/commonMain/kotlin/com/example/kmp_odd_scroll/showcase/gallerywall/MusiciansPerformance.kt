@@ -232,10 +232,11 @@ internal class MusiciansPerformance(
         focal = 1.34f * fountainPixelsPerUnit, yaw = PI.toFloat(),
     )
     private val fountainBounds = Rect(0f, 0f, wallFountain.width.toFloat(), wallFountain.height.toFloat())
-    // Centre the dais between the posts at Z = -1.40 and 1.00. build_galata
-    // leaves the same clearance for the stonework at both ends.
+    // Fit the full-resolution study between the posts at Z = -1.40 and 1.00,
+    // allowing .024 units for the stonework at each end as in build_galata.
     private val alcove = SideWallPainting(
-        galata, x = LEFT_WALL_X, z = -.20f, baseHeight = 0f, bottomPadding = 0f, pixelsPerUnit = 500f,
+        galata, x = LEFT_WALL_X, z = -.20f, baseHeight = 0f, bottomPadding = 0f,
+        pixelsPerUnit = galata.width / (1f - REAR_WALL_Z - 2f * .024f),
     )
     // The sill clears the stone course. The bench and pots stand 0.11 units
     // in front of the tiles, at their original height and floor contact.

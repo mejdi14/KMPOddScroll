@@ -723,27 +723,24 @@ def build_wall_layer(study, output, size, scale, *, ledge=False):
 
 
 def build_galata(output):
-    # Keep the waterfront and the sultan's face at study resolution on their
-    # own plane. The left cube face has only 735 pixels across this wall.
-    study = room_study("musicians-galata.webp", (1108, 528))
-    # Fit the dais between the two corner posts at 500 pixels per unit.
+    # This study is already a straight elevation. Keep the portrait at native
+    # resolution so the moving hand registers directly against the painted lips.
+    width, height = 2592, 1045
+    wall = room_study("musicians-galata.webp", (width, height))
     start = COURTYARD_REAR_Z + CORNER_POST
-    width, height = round((1 - CORNER_POST - start) * 500), 474
-    y, x = np.indices((height, width), dtype=np.float32) + .5
-    along = x / width
-    # Rectify the converging cornice and dais of the oblique study.
-    t = along / (.87 + .13 * along)
-    cornice = 8 + 140 * t
-    floor = 516 - 68 * t
-    wall = sample(study, 40 + 1063 * t, cornice + (floor - cornice) * y / height)
+    scale = width / (1 - CORNER_POST - start)
+    x = np.arange(width, dtype=np.float32) + .5
+    y = np.arange(height, dtype=np.float32)[:, None] + .5
     # Carry the paving's broken sunlight onto the foot of the step only.
-    rise = (height - y) / 500
-    sun = garden_light(wall, start + x / 500, 0, rise)
-    pixels = blend(wall, sun, 1 - smooth(.02, .14, rise))
+    rows = round(.14 * scale)
+    rise = (height - y[-rows:]) / scale
+    step = wall[-rows:]
+    sun = garden_light(step, start + x / scale, 0, rise)
+    step[:] = blend(step, sun, 1 - smooth(.02, .14, rise))
     # Soften the join with the corner pillar and the paving at oblique angles.
-    edge = np.minimum.reduce((x, width - x, y, height - y))
-    layer = Image.fromarray(np.uint8(np.clip(np.rint(pixels), 0, 255)))
-    layer.putalpha(Image.fromarray(np.uint8(255 * smooth(0, 2, edge))))
+    edge = np.minimum(np.minimum(x, width - x), np.minimum(y, height - y))
+    layer = Image.fromarray(np.uint8(np.clip(np.rint(wall), 0, 255)))
+    layer.putalpha(Image.fromarray(np.uint8(255 * smooth(0, .004 * scale, edge))))
     layer.save(output, quality=97, method=6)
 
 

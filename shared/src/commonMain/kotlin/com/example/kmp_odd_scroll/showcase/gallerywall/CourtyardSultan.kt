@@ -21,23 +21,23 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
-/** The robe is at wall resolution, the moving arm at twice that. The smoke sits to their right. */
+/** The robe is part of the Galata wall. The atlas holds the moving arm and a sheet of smoke. */
 internal class CourtyardSultan(private val atlas: ImageBitmap) {
-    // The lips sit 4 pixels in and 111 down in every frame on the Galata wall.
-    private val smoke = IntRect(IntOffset(321, 141), IntSize(144, 128))
+    // Both the mouthpiece and the first puff start at (715, 557) on the wall.
+    private val smoke = IntRect(IntOffset(706, 312), IntSize(318, 282))
     private val smokeBounds = smoke.toRect()
     private val smokePaint = Paint()
-    private val cuff = Offset(372f, 274f)
-    private val ferrule = Offset(379.5f, 269.5f)
-    private val sleeve = PaintedMesh(atlas, 0, 0, 8, IntRect(0, 192, 160, 352))
-    private val fromCuff = sleeve.points.map { Offset(320f, 240f) + it * .5f - cuff }
-    private val weights = fromCuff.map { smoothstep(0f, 15f, it.y) }
+    private val cuff = Offset(822f, 610f)
+    private val ferrule = Offset(836f, 595f)
+    private val sleeve = PaintedMesh(atlas, 0, 0, 16, IntRect(0, 0, 320, 320))
+    private val fromCuff = sleeve.points.map { Offset(704f, 534f) + it * (180f / 320f) - cuff }
+    private val weights = fromCuff.map { smoothstep(0f, 33f, it.y) }
     private val hose = Path()
-    private val edge = Stroke(4f)
-    private val leather = Stroke(2.7f)
-    private val highlight = Stroke(1.2f)
+    private val edge = Stroke(9f)
+    private val leather = Stroke(6f)
+    private val highlight = Stroke(2.5f)
     private val glint = Brush.verticalGradient(
-        listOf(Color(0x99E8AB68), Color(0x6EC98553), Color(0x30D39861)), 266f, 424f,
+        listOf(Color(0x99E8AB68), Color(0x6EC98553), Color(0x30D39861)), 590f, 948f,
     )
 
     fun draw(scope: DrawScope, seconds: Double) = with(scope) {
@@ -45,13 +45,10 @@ internal class CourtyardSultan(private val atlas: ImageBitmap) {
         val time = (seconds % 6.6).toFloat()
         val lower = smoothstep(.45f, 1.8f, time) - smoothstep(4.65f, 6.15f, time)
         val arc = sin(PI.toFloat() * lower)
-        val wrist = cuff + Offset(25.5f, 6f) * lower + Offset(2f, -2f) * arc
+        val wrist = cuff + Offset(56f, 13f) * lower + Offset(4.5f, -4.5f) * arc
         val grip = Offset(cos(-.27f * lower), sin(-.27f * lower))
         val forearm = Offset(cos(.51f * lower), sin(.51f * lower))
 
-        // The robe also covers the original resting arm and restores the knee beneath it.
-        drawImage(atlas, IntOffset.Zero, IntSize(320, 192), IntOffset(236, 232), IntSize(320, 192),
-            filterQuality = FilterQuality.Medium)
         drawHose(wrist + (ferrule - cuff).rotateBy(grip), lower)
         // The fingers and stem stay rigid together. Only the brocade bends at the cuff.
         sleeve.draw(this) { i, _ ->
@@ -68,11 +65,11 @@ internal class CourtyardSultan(private val atlas: ImageBitmap) {
         // Let the slack fall toward the rug while the painted brass coupling stays put.
         hose.rewind()
         hose.moveTo(start.x, start.y)
-        hose.cubicTo(start.x + 36f, start.y + 14f - 10f * lower,
-            407f - 16f * lower, 359f, 437f, 399f + 6f * lower)
-        hose.cubicTo(462f + 13f * lower, 432f + 7f * lower, 522f, 430f, 569f, 419.5f)
+        hose.cubicTo(start.x + 80f, start.y + 31f - 22f * lower,
+            897f - 35f * lower, 798f, 963f, 886f + 13f * lower)
+        hose.cubicTo(1018f + 29f * lower, 959f + 15f * lower, 1146f, 954f, 1248f, 931f)
         drawPath(hose, Color(0x7E361A10), style = edge)
-        drawPath(hose, Color(0xF57C3922), style = leather)
+        drawPath(hose, Color(0xF5963518), style = leather)
         drawPath(hose, glint, style = highlight)
     }
 
