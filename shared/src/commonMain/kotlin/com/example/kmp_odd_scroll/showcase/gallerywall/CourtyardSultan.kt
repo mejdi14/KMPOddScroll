@@ -26,14 +26,17 @@ import kotlin.math.sin
 // Gold has a large green-minus-blue gap, unlike the teal upholstery and crimson robe.
 // Use that gap to bring the gold cushions toward the lute player's cream brocade.
 // The wall and moving sleeve share this filter so the cuff stays matched.
-internal val galataPalette = ColorFilter.colorMatrix(
-    ColorMatrix(floatArrayOf(
+internal val galataPalette = run {
+    val brocade = ColorMatrix(floatArrayOf(
         1f, -.12f, .12f, 0f, 0f,
         0f, 1.21f, -.16f, 0f, 0f,
         0f, .62f, .42f, 0f, 0f,
         0f, 0f, 0f, 1f, 0f,
-    )),
-)
+    ))
+    val saturation = ColorMatrix().apply { setToSaturation(1.2f) }
+    saturation *= brocade
+    ColorFilter.colorMatrix(saturation)
+}
 
 /** The robe is part of the Galata wall. The atlas holds the moving arm and a sheet of smoke. */
 internal class CourtyardSultan(private val atlas: ImageBitmap) {
