@@ -7,6 +7,7 @@ import com.example.kmp_odd_scroll.demos.CdRackDemoScreen
 import com.example.kmp_odd_scroll.demos.EdgeDistortionDemoScreen
 import com.example.kmp_odd_scroll.demos.FlexCarouselDemoScreen
 import com.example.kmp_odd_scroll.demos.GalleryWallDemoScreen
+import com.example.kmp_odd_scroll.demos.HangerRailDemoScreen
 import com.example.kmp_odd_scroll.demos.InfiniteMenuDemoScreen
 import com.example.kmp_odd_scroll.demos.InfiniteSpiralDemoScreen
 import com.example.kmp_odd_scroll.demos.LiftStackDemoScreen
@@ -109,6 +110,15 @@ private val allScrollDemos: List<ScrollDemo> = listOf(
         tech = "Projective transforms",
         ready = true,
         screen = { GalleryWallDemoScreen() },
+    ),
+    ScrollDemo(
+        route = "hanger_rail",
+        category = "Suspended",
+        title = "Hanger Rail",
+        subtitle = "Work orders in clear bags, swinging round a dry cleaner's rail you can walk around",
+        tech = "Projective transforms",
+        ready = true,
+        screen = { HangerRailDemoScreen() },
     ),
     ScrollDemo(
         route = "terrace",
