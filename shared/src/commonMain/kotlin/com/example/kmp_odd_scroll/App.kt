@@ -47,14 +47,15 @@ internal const val HOME_TITLE = "Odd Scroll"
 private const val HOME_ROUTE = "home"
 private const val VERMEER_INSPECTION_ROUTE = "the_art_of_painting_inspection"
 
+/** [startRoute] opens on that demo in place of the Vermeer; one the menu does not have is ignored. */
 @Composable
-fun App() {
+fun App(startRoute: String? = null) {
     var dark by rememberSaveable { mutableStateOf(false) }
     val palette = if (dark) DarkPalette else LightPalette
     MaterialTheme(colorScheme = if (dark) darkColorScheme() else lightColorScheme()) {
         CompositionLocalProvider(LocalPalette provides palette) {
             BoxWithConstraints(Modifier.fillMaxSize().background(palette.page)) {
-                CatalogLayout(split = maxWidth >= 840.dp, dark = dark, onToggleTheme = { dark = !dark })
+                CatalogLayout(split = maxWidth >= 840.dp, dark = dark, onToggleTheme = { dark = !dark }, startRoute = startRoute)
             }
         }
     }
@@ -62,8 +63,10 @@ fun App() {
 
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-private fun CatalogLayout(split: Boolean, dark: Boolean, onToggleTheme: () -> Unit) {
-    var route by rememberSaveable { mutableStateOf<String?>(VERMEER_INSPECTION_ROUTE) }
+private fun CatalogLayout(split: Boolean, dark: Boolean, onToggleTheme: () -> Unit, startRoute: String?) {
+    var route by rememberSaveable {
+        mutableStateOf<String?>(scrollDemos.find { it.route == startRoute }?.route ?: VERMEER_INSPECTION_ROUTE)
+    }
     val catalogRoute = if (route == VERMEER_INSPECTION_ROUTE) GALLERY_WALL_ROUTE else route
     val demo = scrollDemos.find { it.route == catalogRoute } ?: if (split) scrollDemos.first() else null
     if (split && demo != null && catalogRoute != demo.route) {
