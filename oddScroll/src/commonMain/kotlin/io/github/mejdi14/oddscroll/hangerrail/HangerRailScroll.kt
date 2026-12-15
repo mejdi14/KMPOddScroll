@@ -27,7 +27,9 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.PointerType
+import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -37,7 +39,7 @@ import io.github.mejdi14.oddscroll.internal.cardBitmap
 import io.github.mejdi14.oddscroll.internal.clamped
 import kotlin.math.abs
 
-/** One ticket on the rail. */
+/** One ticket on the rail. Its [image] is kept as it is, so draw nothing more into it once it is here. */
 data class HangerRailItem(
     /** Printed on both faces of the ticket, cropped to its shape. */
     val image: ImageBitmap,
@@ -120,7 +122,7 @@ fun HangerRailScroll(
         images.map { cardBitmap(it, ticketRatio, 0f) }.map { MipImage(it, it.width.toFloat()) }
     }
     val edges = remember(images) { images.map(::edgeColor) }
-    val cover = remember(ticketRatio) { MipImage(hangerCover(ticketRatio), COVER_UNIT) }
+    val cover = remember(ticketRatio) { HangerCover(ticketRatio) }
 
     val scrollEnabled by rememberUpdatedState(userScrollEnabled)
     val orbits by rememberUpdatedState(orbitEnabled)
@@ -152,6 +154,7 @@ fun HangerRailScroll(
         Canvas(
             Modifier
                 .fillMaxSize()
+                .pointerHoverIcon(if (hovered == NO_HANGER) PointerIcon.Default else PointerIcon.Hand)
                 .pointerInput(state, scene) {
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
@@ -212,7 +215,7 @@ fun HangerRailScroll(
                                     val d = change.scrollDelta
                                     val scroll = if (abs(d.x) > abs(d.y)) d.x else d.y
                                     if (scroll == 0f) continue
-                                    state.push(scroll * NOTCH)
+                                    state.push(scroll / wheelNotch * NOTCH)
                                     hovered = NO_HANGER
                                     event.changes.forEach { it.consume() }
                                 }
@@ -233,7 +236,8 @@ fun HangerRailScroll(
             scene.draw(this, state, tickets, edges, cover, background, shadowColor)
         }
 
-        val title = if (hovered == NO_HANGER) "" else items[hovered % items.size].title
+        // A ticket on the move has left the mouse behind.
+        val title = if (hovered == NO_HANGER || state.isScrollInProgress) "" else items[hovered % items.size].title
         if (title.isNotEmpty()) HoverTag(title) { mouse }
     }
 }

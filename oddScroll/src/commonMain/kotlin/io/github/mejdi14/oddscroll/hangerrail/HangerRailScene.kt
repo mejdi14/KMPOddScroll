@@ -1,6 +1,9 @@
 package io.github.mejdi14.oddscroll.hangerrail
 
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.PointMode
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
@@ -10,15 +13,18 @@ import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Matrix
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.lerp
 import io.github.mejdi14.oddscroll.internal.smoothstep
+import io.github.mejdi14.oddscroll.internal.softCopy
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.asin
+import kotlin.math.atan2
 import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.hypot
@@ -82,26 +88,10 @@ private const val GRID_Y = 3f
 private const val SHADE = 0.855f
 private const val SHADES = 9
 
-/** The chrome tube, top edge to bottom: where each band starts, and its colour. */
-private val CHROME = bands(
-    0f to 0xFF5E5E5C, 0.05f to 0xFFC9CACA, 0.11f to 0xFFE6E6E6, 0.18f to 0xFFA4A7A9,
-    0.24f to 0xFF56595A, 0.30f to 0xFFEDEEEF, 0.37f to 0xFF85868A, 0.42f to 0xFF454546,
-    0.47f to 0xFF333334, 0.54f to 0xFF57585A, 0.60f to 0xFF7C7E80, 0.67f to 0xFF949698,
-    0.82f to 0xFF9C9EA0, 0.92f to 0xFF838588, 0.97f to 0xFF56585B,
-)
-private val BLACK = bands(
-    0f to 0xFF3A3B3F, 0.08f to 0xFF2A2D31, 0.18f to 0xFF1B1F23, 0.32f to 0xFF11161B,
-    0.46f to 0xFF090E13, 0.80f to 0xFF0C1116, 0.93f to 0xFF15191E,
-)
-
-private class Band(val from: Float, val color: Color)
-
-private fun bands(vararg of: Pair<Float, Long>) = of.map { Band(it.first, Color(it.second)) }
-
 /** How far out from the ticket the bag stands, by how far down it is. */
 private val BAG_ROWS = floatArrayOf(0f, 0.012f, 0.035f, 0.065f, 0.1f, 0.14f, 0.185f, 0.24f, 0.42f, 0.65f, 0.88f, 1f)
 private val BAG_HALF =
-    floatArrayOf(0.05f, 0.13f, 0.235f, 0.34f, 0.435f, 0.508f, 0.552f, 0.571f, 0.579f, 0.583f, 0.588f, 0.592f)
+    floatArrayOf(0.07f, 0.115f, 0.18f, 0.258f, 0.342f, 0.428f, 0.505f, 0.55f, 0.57f, 0.578f, 0.585f, 0.59f)
 private val BAG_DEEP =
     floatArrayOf(0.012f, 0.018f, 0.028f, 0.039f, 0.05f, 0.06f, 0.068f, 0.075f, 0.088f, 0.085f, 0.05f, 0.012f)
 
@@ -166,14 +156,28 @@ internal class HangerRailScene {
     private var tx = 1f; private var tz = 0f
 
     // Kept until the eye moves.
-    private val farRail = Tubes()
-    private val nearRail = Tubes()
+    private val farRail = Mesh()
+    private val nearRail = Mesh()
     private val farPoles = Poles()
     private val nearPoles = Poles()
     private val posts = Poles()
-    private val stillShade = Array(SHADE_LEVELS) { Path() }
-    private val movingShade = Array(SHADE_LEVELS) { Path() }
-    private val floorLines = Path()
+    private val floorLines = ArrayList<Offset>()
+    private val floorMatrix = Matrix()
+
+    // The floor's shadow, in the floor's own plane: painted when the rail
+    // changes length, and only looked at from somewhere else after that.
+    private var floorShade: ImageBitmap? = null
+    private var ticketShade: ImageBitmap? = null
+    private var shadeColor = Color.Unspecified
+    private var shadeFilter: ColorFilter? = null
+    private var shadeFor = -1f
+    private var shadeUnit = 1f
+    private var shadeX0 = 0f
+    private var shadeZ0 = 0f
+
+    // Stand-ins for the meshes, where the screen does not take them.
+    private val flats = HashMap<Any, ImageBitmap>()
+
     private var horizon = 0f
 
     // Where each hanger's ticket was last drawn, for taps.
@@ -232,6 +236,7 @@ internal class HangerRailScene {
         ux = -rz * fy; uy = rz * fx - rx * fz; uz = rx * fy
 
         horizon = cy - focal * tan(pitch)
+        flats.clear()
         buildRail()
         buildPoles()
         buildFloor()
@@ -283,96 +288,166 @@ internal class HangerRailScene {
 
     // --- the rail --------------------------------------------------------------
 
-    /** One wall of the loop's two tubes, as a path to each band of their shine. */
-    private class Tubes {
-        val chrome = List(CHROME.size) { Path() }
-        val black = List(BLACK.size) { Path() }
-    }
-
+    /**
+     * Both tubes, all the way round, as the half of each that faces the eye.
+     * Where the loop turns away from the eye it passes from one wall's mesh to
+     * the other's at the same points, so there is no join to see.
+     */
     private fun buildRail() {
-        val n = (around / 0.14f).roundToInt().coerceIn(120, 420)
-        val step = around / n
-        var first = -1
-        along(-step)
-        var was = facing()
-        for (i in 0 until n) {
-            along(i * step)
-            val now = facing()
-            if (now && !was) first = i
-            was = now
-        }
-        if (first < 0) first = 0
-        var nearCount = 0
-        while (nearCount < n) {
-            along((first + nearCount) * step)
-            if (!facing()) break
-            nearCount++
-        }
-        // Each wall runs one sample past where it turns away, under the other.
-        wall(nearRail, first - 1, nearCount + 2, step, 1f)
-        wall(farRail, first + nearCount - 1, n - nearCount + 2, step, -1f)
+        nearRail.clear()
+        farRail.clear()
+        stations()
+        tube(CHROME_Y, CHROME_R, CHROME, lively = true)
+        tube(BLACK_Y, BLACK_R, BLACK, lively = false)
     }
 
-    /** [up] is which way is up off the rail as it runs: 1 on the near wall, -1 on the far. */
-    private fun wall(into: Tubes, from: Int, count: Int, step: Float, up: Float) {
-        tube(into.chrome, CHROME, CHROME_Y, CHROME_R, from, count, step, up)
-        tube(into.black, BLACK, BLACK_Y, BLACK_R, from, count, step, up)
+    /** Distances along the loop to cut the rail at: often round the bends, seldom along the straights. */
+    private fun stations() {
+        val quarter = PI.toFloat() * BEND / 2f
+        val ends = floatArrayOf(-quarter, quarter, quarter + straight, 3f * quarter + straight, around - quarter)
+        cuts.clear()
+        for (part in 0 until 4) {
+            val length = ends[part + 1] - ends[part]
+            val n = if (part % 2 == 0) BEND_CUTS else max(ceil(length / 1.2f).toInt(), 1)
+            for (i in 0 until n) cuts.add(ends[part] + length * i / n)
+        }
+        cuts.add(ends[4])
+        cutsNear = BooleanArray(cuts.size) {
+            along(cuts[it])
+            facing()
+        }
     }
 
-    private fun tube(
-        into: List<Path>, of: List<Band>, y: Float, r: Float,
-        from: Int, count: Int, step: Float, up: Float,
-    ) {
-        into.forEach { it.rewind() }
-        val xs = FloatArray(count)
-        val ys = FloatArray(count)
-        val half = FloatArray(count)
-        var m = 0
-        for (i in 0 until count) {
-            along((from + i) * step)
+    /**
+     * Whether the cut at [i] belongs to a wall. Where the loop turns away the
+     * two overlap, the far one by more, as it is behind: end on, the halves of
+     * the tube that face the eye do not quite meet.
+     */
+    private fun onWall(i: Int, near: Boolean): Boolean {
+        val n = cuts.size - 1
+        val past = if (near) 1 else 5
+        for (k in -past..past) if (cutsNear[(i + k + n) % n] == near) return true
+        return false
+    }
+
+    private val cuts = ArrayList<Float>()
+    private var cutsNear = BooleanArray(0)
+
+    private fun tube(y: Float, r: Float, shine: Shine, lively: Boolean) {
+        val rows = shine.size + 2
+        val half = PI.toFloat() / 2f
+        var lastNear = -1
+        var lastFar = -1
+        for (i in cuts.indices) {
+            along(cuts[i])
             val d = project(lx, y, lz)
-            if (d < NEAR) continue
-            xs[m] = px; ys[m] = py; half[m] = r * focal / d
-            m++
-        }
-        if (m < 2) return
-        val nx = FloatArray(m)
-        val ny = FloatArray(m)
-        for (i in 0 until m) {
-            val a = max(i - 1, 0)
-            val b = min(i + 1, m - 1)
-            val dx = xs[b] - xs[a]
-            val dy = ys[b] - ys[a]
-            val l = max(hypot(dx, dy), 1e-4f)
-            nx[i] = dy / l * up * half[i]
-            ny[i] = -dx / l * up * half[i]
-        }
-        // Each band is laid over the last from its own top edge down to the
-        // foot of the tube, so no two of them meet along a seam.
-        for ((k, band) in of.withIndex()) {
-            val t = 1f - 2f * band.from
-            val path = into[k]
-            path.moveTo(xs[0] + nx[0] * t, ys[0] + ny[0] * t)
-            for (i in 1 until m) path.lineTo(xs[i] + nx[i] * t, ys[i] + ny[i] * t)
-            for (i in m - 1 downTo 0) path.lineTo(xs[i] - nx[i], ys[i] - ny[i])
-            path.close()
+            if (d < NEAR * 2f) {
+                lastNear = -1
+                lastFar = -1
+                continue
+            }
+            val mx = px
+            val my = py
+            // Towards the eye, square to the tube; and the way across it.
+            var vx = ex - lx
+            var vy = ey - y
+            var vz = ez - lz
+            val down = vx * tx + vz * tz
+            vx -= down * tx
+            vz -= down * tz
+            val vl = sqrt(vx * vx + vy * vy + vz * vz)
+            vx /= vl; vy /= vl; vz /= vl
+            val wx = -tz * vy
+            val wy = tz * vx - tx * vz
+            val wz = tx * vy
+
+            // The bands are fixed to how far the surface faces up, so which
+            // way round the tube each falls depends on how it is looked at.
+            val round = atan2(vx, vz)
+            val sway = if (lively) chromeSway(round) else 0f
+            val dim = if (lively) chromeDim(round) else 0f
+
+            fun row(mesh: Mesh): Int {
+                val start = mesh.size
+                // Up is the other way across the tube on the other wall.
+                val up = if (mesh === nearRail) -1f else 1f
+                val tilt = atan2(vy, wy * up)
+                for (k in 0 until rows) {
+                    val band = (k - 1).coerceIn(0, shine.size - 1)
+                    val edge = k == 0 || k == rows - 1
+                    val rise = 1f - 2f * (shine.at[band] - sway)
+                    // Both ends of it sit on the outline, whatever is there.
+                    val a = when {
+                        k <= 1 -> half
+                        k >= rows - 2 -> -half
+                        else -> (asin(rise.coerceIn(-1f, 1f)) - tilt).coerceIn(-half, half)
+                    }
+                    val c = cos(a)
+                    val s = sin(a) * up
+                    val nx = vx * c + wx * s
+                    val ny = vy * c + wy * s
+                    val nz = vz * c + wz * s
+                    project(lx + nx * r, y + ny * r, lz + nz * r)
+                    if (edge) {
+                        val l = max(hypot(px - mx, py - my), 1e-3f)
+                        mesh.point(px + (px - mx) / l * FEATHER, py + (py - my) / l * FEATHER, shine.edge(band, dim))
+                    } else {
+                        mesh.point(px, py, shine.color(band, dim))
+                    }
+                }
+                return start
+            }
+            if (onWall(i, near = true)) {
+                val at = row(nearRail)
+                if (lastNear >= 0) nearRail.join(lastNear, at, rows)
+                lastNear = at
+            } else {
+                lastNear = -1
+            }
+            if (onWall(i, near = false)) {
+                val at = row(farRail)
+                if (lastFar >= 0) farRail.join(lastFar, at, rows)
+                lastFar = at
+            } else {
+                lastFar = -1
+            }
         }
     }
 
-    private fun DrawScope.drawRail(rail: Tubes) {
-        for (k in CHROME.indices) drawPath(rail.chrome[k], CHROME[k].color)
-        for (k in BLACK.indices) drawPath(rail.black[k], BLACK[k].color)
+    /** Draws a mesh, or a picture of it where the screen would leave it out. */
+    private fun DrawScope.drawMesh(mesh: Mesh) {
+        if (meshesOnScreen) {
+            drawIntoCanvas { mesh.draw(it) }
+        } else {
+            val flat = flats.getOrPut(mesh) {
+                paint(ceil(width).toInt().coerceAtLeast(1), ceil(height).toInt().coerceAtLeast(1)) {
+                    drawIntoCanvas { mesh.draw(it) }
+                }
+            }
+            drawImage(flat)
+        }
     }
 
     // --- what holds it up ------------------------------------------------------
 
-    /** Poles and the plates at their feet, a path to each tone. */
+    /**
+     * Poles, and the plates at their feet. Each plate keeps its faces to itself:
+     * a path of one convex face is filled on the GPU, one of many is not.
+     */
     private class Poles {
-        val tones = List(POLE_TONES.size) { Path() }
-        val plates = List(PLATE_TONES.size) { Path() }
+        val shafts = Mesh()
+        val plates = ArrayList<List<Path>>()
+        private var used = 0
+
+        fun plate(): List<Path> {
+            if (used == plates.size) plates.add(List(PLATE_TONES.size) { Path() })
+            return plates[used++]
+        }
+
         fun rewind() {
-            tones.forEach { it.rewind() }
-            plates.forEach { it.rewind() }
+            shafts.clear()
+            for (plate in plates) plate.forEach { it.rewind() }
+            used = 0
         }
     }
 
@@ -386,7 +461,7 @@ internal class HangerRailScene {
             val into = if (facing()) nearPoles else farPoles
             pole(into, lx - tx * 0.045f, lz - tz * 0.045f, foot, 0.036f)
             pole(into, lx + tx * 0.05f, lz + tz * 0.05f, foot, 0.022f)
-            box(into.plates, lx, foot + 0.012f, lz, tx, tz, 0.17f, 0.018f, 0.075f)
+            box(into.plate(), lx, foot + 0.012f, lz, tx, tz, 0.17f, 0.018f, 0.075f)
         }
         // The two the drive hangs from, inside the loop and clear of the rail.
         for (side in POSTS.indices step 2) {
@@ -394,7 +469,7 @@ internal class HangerRailScene {
             val z = POSTS[side + 1]
             pole(posts, x, z, 0.95f, 0.085f)
             pole(posts, x + 0.15f, z, 0.95f, 0.034f)
-            box(posts.plates, x + 0.1f, 0.93f, z, 0.94f, -0.34f, 0.3f, 0.032f, 0.12f)
+            box(posts.plate(), x + 0.1f, 0.93f, z, 0.94f, -0.34f, 0.3f, 0.032f, 0.12f)
         }
     }
 
@@ -419,14 +494,21 @@ internal class HangerRailScene {
         val y1 = py
         val w0 = r * focal / d0
         val w1 = r * focal / d1
-        for ((k, tone) in POLE_TONES.withIndex()) {
-            val path = into.tones[k]
-            path.moveTo(x0 + w0 * tone.from, y0)
-            path.lineTo(x1 + w1 * tone.from, y1)
-            path.lineTo(x1 + w1 * tone.to, y1)
-            path.lineTo(x0 + w0 * tone.to, y0)
-            path.close()
+        // Both ends alike, so the shine runs straight up it.
+        val mesh = into.shafts
+        val rows = POLE.size + 2
+        val start = mesh.size
+        for (end in 0..1) {
+            val x = if (end == 0) x0 else x1
+            val w = if (end == 0) w0 else w1
+            for (k in 0 until rows) {
+                val band = (k - 1).coerceIn(0, POLE.size - 1)
+                val turn = POLE.at[band] * 2f - 1f
+                val past = if (k == 0) -FEATHER else if (k == rows - 1) FEATHER else 0f
+                mesh.point(x + w * turn + past, if (end == 0) y0 else y1, if (past == 0f) POLE.color(band, 0f) else POLE.edge(band, 0f))
+            }
         }
+        mesh.join(start, start + rows, rows)
     }
 
     /**
@@ -473,70 +555,118 @@ internal class HangerRailScene {
     }
 
     private fun DrawScope.drawPoles(poles: Poles) {
-        for ((k, tone) in POLE_TONES.withIndex()) drawPath(poles.tones[k], tone.color)
-        for ((k, tone) in PLATE_TONES.withIndex()) drawPath(poles.plates[k], tone)
+        drawMesh(poles.shafts)
+        for (plate in poles.plates) for ((k, tone) in PLATE_TONES.withIndex()) drawPath(plate[k], tone)
     }
 
     // --- the floor -------------------------------------------------------------
 
-    /**
-     * The shadow's edge is soft, and there is no blur to ask for in common
-     * code. What is drawn instead is the whole shadow a few times over, each
-     * smaller and darker than the last and each opaque — so where shadows
-     * cross they do not add up, the way a real one doesn't.
-     */
     private fun buildFloor() {
-        floorLines.rewind()
+        floorLines.clear()
         val from = -FLOOR_REACH
         for (i in 0..(2 * FLOOR_REACH)) {
             val at = (from + i).toFloat()
-            line(floorLines, at, -FLOOR_REACH.toFloat(), at, FLOOR_REACH.toFloat())
-            line(floorLines, -FLOOR_REACH.toFloat(), at, FLOOR_REACH.toFloat(), at)
+            line(at, -FLOOR_REACH.toFloat(), at, FLOOR_REACH.toFloat())
+            line(-FLOOR_REACH.toFloat(), at, FLOOR_REACH.toFloat(), at)
         }
+    }
 
-        for (level in 0 until SHADE_LEVELS) {
-            val into = stillShade[level]
-            into.rewind()
-            val soft = softness(level)
-            // The rail.
-            val n = (around / 0.45f).roundToInt()
-            for (i in 0 until n) {
-                along(i * around / n)
-                val x0 = shadeX(lx, CHROME_Y)
-                val z0 = shadeZ(lz, CHROME_Y)
-                along((i + 1) * around / n)
-                beam(into, x0, z0, shadeX(lx, CHROME_Y), shadeZ(lz, CHROME_Y), 0.055f + soft)
-            }
+    /**
+     * Paints the shadow of everything that keeps still, seen from straight
+     * above and softened. It never depends on the eye, so a frame only has to
+     * lay one picture on the floor. Painted white and given its colour as it
+     * is drawn, or the sums of the blur would round it off its hue.
+     */
+    private fun paintShade() {
+        val color = Color.White
+        val endZ = straight / 2f + 1.9f
+        val margin = 0.6f
+        shadeX0 = shadeX(-GRID_HALF, GRID_Y) - margin
+        shadeZ0 = min(shadeZ(-endZ, GRID_Y), shadeZ(-straight / 2f - BEND, CHROME_Y)) - margin
+        val wide = shadeX(BEND, CHROME_Y) + margin - shadeX0
+        val deep = shadeZ(endZ, GRID_Y) + margin - shadeZ0
+        val unit = min(SHADE_UNIT, SHADE_MOST / max(wide, deep))
+        shadeUnit = unit
+        val w = ceil(wide * unit).toInt()
+        val h = ceil(deep * unit).toInt()
+
+        fun DrawScope.beam(x0: Float, z0: Float, x1: Float, z1: Float, half: Float) = drawLine(
+            color, Offset((x0 - shadeX0) * unit, (z0 - shadeZ0) * unit),
+            Offset((x1 - shadeX0) * unit, (z1 - shadeZ0) * unit), half * 2f * unit,
+        )
+        val sharp = paint(w, h) {
+            // The rail is the shape it is, only moved.
+            val at = Offset((shadeX(-BEND, CHROME_Y) - shadeX0) * unit, (shadeZ(-straight / 2f - BEND, CHROME_Y) - shadeZ0) * unit)
+            drawRoundRect(
+                color = color,
+                topLeft = at,
+                size = Size(2f * BEND * unit, (straight + 2f * BEND) * unit),
+                cornerRadius = CornerRadius(BEND * unit),
+                style = Stroke(0.16f * unit),
+            )
             // What holds it up, and the lattice overhead that holds that.
             eachPole { s ->
                 along(s)
                 beam(
-                    into, shadeX(lx, CHROME_Y), shadeZ(lz, CHROME_Y),
-                    shadeX(lx, GRID_Y), shadeZ(lz, GRID_Y), 0.03f + soft,
+                    shadeX(lx, CHROME_Y), shadeZ(lz, CHROME_Y), shadeX(lx, GRID_Y), shadeZ(lz, GRID_Y), 0.055f,
                 )
             }
-            val endZ = straight / 2f + 1.9f
-            val gx = GRID_HALF
             for (i in 0..3) {
-                val x = shadeX(-gx + 2f * gx * i / 3f, GRID_Y)
-                beam(into, x, shadeZ(-endZ - 0.5f, GRID_Y), x, shadeZ(endZ + 0.5f, GRID_Y), 0.04f + soft)
+                val x = shadeX((-1f + 2f * i / 3f) * (GRID_HALF - 0.5f), GRID_Y)
+                beam(x, shadeZ(-endZ, GRID_Y), x, shadeZ(endZ, GRID_Y), 0.065f)
             }
             val bars = max((2f * endZ / 1.25f).roundToInt(), 2)
             for (i in 0..bars) {
-                val z = shadeZ(-endZ + 2f * endZ * i / bars, GRID_Y)
-                beam(into, shadeX(-gx - 0.5f, GRID_Y), z, shadeX(gx + 0.5f, GRID_Y), z, 0.04f + soft)
+                val z = shadeZ((-1f + 2f * i / bars) * (endZ - 0.5f), GRID_Y)
+                beam(shadeX(-GRID_HALF, GRID_Y), z, shadeX(GRID_HALF, GRID_Y), z, 0.065f)
             }
         }
+        floorShade = soften(sharp, unit)
+
+        // A ticket's, with room round it for its own edge to fade.
+        val tw = ((1f + 2f * TICKET_FADE) * SHADE_UNIT).roundToInt()
+        val th = ((1f / ratio + 2f * TICKET_FADE) * SHADE_UNIT).roundToInt()
+        val inset = TICKET_FADE * SHADE_UNIT
+        val hard = paint(tw, th) {
+            drawRect(color, Offset(inset, inset), Size(tw - 2f * inset, th - 2f * inset))
+        }
+        ticketShade = soften(hard, SHADE_UNIT)
+    }
+
+    /** A few small blurs over each other come out smooth where one large one shows its steps. */
+    private fun soften(source: ImageBitmap, unit: Float): ImageBitmap {
+        var at = source
+        for (share in SOFTENS) at = softCopy(at, source.width, source.height, SHADE_SOFT * unit * share)
+        return at.finished()
+    }
+
+    /** The map from a pixel of the floor's shadow to the screen, straight from the camera. */
+    private fun floorTo(out: Matrix) {
+        val u = 1f / shadeUnit
+        out.reset()
+        // Across the picture is x in the world, and down it z.
+        for (axis in 0..1) {
+            val dx = if (axis == 0) u else 0f
+            val dz = if (axis == 0) 0f else u
+            val d = dx * fx + dz * fz
+            out[axis, 0] = cx * d + focal * (dx * rx + dz * rz)
+            out[axis, 1] = cy * d - focal * (dx * ux + dz * uz)
+            out[axis, 3] = d
+        }
+        val vx = shadeX0 - ex
+        val vy = FLOOR_Y - ey
+        val vz = shadeZ0 - ez
+        val d = vx * fx + vy * fy + vz * fz
+        out[3, 0] = cx * d + focal * (vx * rx + vz * rz)
+        out[3, 1] = cy * d - focal * (vx * ux + vy * uy + vz * uz)
+        out[3, 3] = d
     }
 
     private fun shadeX(x: Float, y: Float) = x + SHADE_X * (y - FLOOR_Y)
     private fun shadeZ(z: Float, y: Float) = z + SHADE_Z * (y - FLOOR_Y)
 
-    /** How much wider than itself the shadow is drawn at [level], the widest first. */
-    private fun softness(level: Int) = 0.15f * (SHADE_LEVELS - 1 - level) / (SHADE_LEVELS - 1)
-
     /** A line across the floor, cut off where it passes the eye. */
-    private fun line(into: Path, x0: Float, z0: Float, x1: Float, z1: Float) {
+    private fun line(x0: Float, z0: Float, x1: Float, z1: Float) {
         val d0 = (x0 - ex) * fx + (FLOOR_Y - ey) * fy + (z0 - ez) * fz
         val d1 = (x1 - ex) * fx + (FLOOR_Y - ey) * fy + (z1 - ez) * fz
         val least = NEAR * 2f
@@ -544,75 +674,51 @@ internal class HangerRailScene {
         val a = if (d0 < least) (least - d0) / (d1 - d0) else 0f
         val b = if (d1 < least) (least - d0) / (d1 - d0) else 1f
         project(x0 + (x1 - x0) * a, FLOOR_Y, z0 + (z1 - z0) * a)
-        into.moveTo(px, py)
+        floorLines.add(Offset(px, py))
         project(x0 + (x1 - x0) * b, FLOOR_Y, z0 + (z1 - z0) * b)
-        into.lineTo(px, py)
-    }
-
-    /** A strip of shadow on the floor, [half] to either side of the line. */
-    private fun beam(into: Path, x0: Float, z0: Float, x1: Float, z1: Float, half: Float) {
-        val l = max(hypot(x1 - x0, z1 - z0), 1e-4f)
-        val ax = (x1 - x0) / l
-        val az = (z1 - z0) / l
-        // A long strip is cut where it runs behind the eye.
-        var a = 0f
-        var b = 1f
-        val d0 = (x0 - ex) * fx + (FLOOR_Y - ey) * fy + (z0 - ez) * fz
-        val d1 = (x1 - ex) * fx + (FLOOR_Y - ey) * fy + (z1 - ez) * fz
-        val least = NEAR * 3f
-        if (d0 < least && d1 < least) return
-        if (d0 < least) a = (least - d0) / (d1 - d0)
-        if (d1 < least) b = (least - d0) / (d1 - d0)
-        for (k in 0 until 4) {
-            val end = k == 1 || k == 2
-            val t = if (end) b else a
-            // Run a little past each end, so the strips of a bend close up.
-            val over = if (end) half * 0.5f else -half * 0.5f
-            val side = if (k < 2) half else -half
-            val x = x0 + (x1 - x0) * t + ax * over - az * side
-            val z = z0 + (z1 - z0) * t + az * over + ax * side
-            if (project(x, FLOOR_Y, z) < NEAR) return
-            corners[k * 2] = px
-            corners[k * 2 + 1] = py
-        }
-        into.quad(corners)
+        floorLines.add(Offset(px, py))
     }
 
     private fun DrawScope.drawFloor(background: Color, shadow: Color) {
         val lines = lerp(background, shadow, 0.4f)
-        drawPath(
-            path = floorLines,
+        drawPoints(
+            points = floorLines,
+            pointMode = PointMode.Lines,
             brush = Brush.verticalGradient(
                 0f to lines.copy(alpha = 0f), 1f to lines,
                 startY = horizon + (height - horizon) * 0.06f, endY = max(height, horizon + 1f),
             ),
-            style = Stroke(width = max(1f, density * 0.6f)),
+            strokeWidth = max(1f, density * 0.6f),
         )
-        for (level in 0 until SHADE_LEVELS) {
-            val path = movingShade[level]
-            path.rewind()
-            val soft = softness(level)
+        if (shadeFor != around || shadeColor != shadow || ticketShade == null) {
+            shadeFor = around
+            shadeColor = shadow
+            shadeFilter = ColorFilter.tint(shadow)
+            paintShade()
+        }
+        floorShade?.let { shade ->
+            floorTo(floorMatrix)
+            withTransform({ transform(floorMatrix) }) { drawImage(shade, colorFilter = shadeFilter, filterQuality = FilterQuality.Low) }
+        }
+        ticketShade?.let { shade ->
             for (slot in 0 until slots) {
-                val frame = frames[slot]
-                ticketShade(path, frame, soft)
+                if (onFloor(frames[slot])) drawImageOn(corners, shade, shadeFilter)
             }
-            val color = lerp(background, shadow, (level + 1f) / SHADE_LEVELS)
-            drawPath(stillShade[level], color)
-            drawPath(path, color)
         }
     }
 
-    private fun ticketShade(into: Path, frame: HangerFrame, soft: Float) {
-        val top = TICKET_TOP + soft
-        val foot = ticketBottom(ratio) - soft
+    /** Where a ticket's shadow falls, with the room round it, into [corners]. */
+    private fun onFloor(frame: HangerFrame): Boolean {
+        val top = TICKET_TOP + TICKET_FADE
+        val foot = ticketBottom(ratio) - TICKET_FADE
+        val half = 0.5f + TICKET_FADE
         for (k in 0 until 4) {
-            val a = if (k == 0 || k == 3) -0.5f - soft else 0.5f + soft
-            frame.place(a, if (k < 2) top else foot, 0f)
-            if (project(shadeX(frame.x, frame.y), FLOOR_Y, shadeZ(frame.z, frame.y)) < NEAR * 3f) return
+            frame.place(if (k == 0 || k == 3) -half else half, if (k < 2) top else foot, 0f)
+            if (project(shadeX(frame.x, frame.y), FLOOR_Y, shadeZ(frame.z, frame.y)) < NEAR * 3f) return false
             corners[k * 2] = px
             corners[k * 2 + 1] = py
         }
-        into.quad(corners)
+        return true
     }
 
     // --- the hangers -----------------------------------------------------------
@@ -651,7 +757,7 @@ internal class HangerRailScene {
         state: HangerRailScrollState,
         tickets: List<MipImage>,
         edges: List<Color>,
-        cover: MipImage,
+        cover: HangerCover,
         background: Color,
         shadow: Color,
     ) = with(scope) {
@@ -691,7 +797,7 @@ internal class HangerRailScene {
             val near = wall == 1
             if (near) drawPoles(posts)
             drawPoles(if (near) nearPoles else farPoles)
-            drawRail(if (near) nearRail else farRail)
+            drawMesh(if (near) nearRail else farRail)
             for (slot in order) {
                 if (frames[slot].near != near) continue
                 val item = slot % tickets.size
@@ -705,7 +811,7 @@ internal class HangerRailScene {
         frame: HangerFrame,
         ticket: MipImage,
         edge: Color,
-        cover: MipImage,
+        cover: HangerCover,
         background: Color,
     ) {
         if (frame.depth < NEAR * 2f) return
@@ -735,7 +841,7 @@ internal class HangerRailScene {
             depths[slot] = frame.depth
             val lit = flip * (-frame.az * LIGHT_X + frame.ax * LIGHT_Z)
             val shade = (smoothstep(-0.1f, 0.75f, lit) * (SHADES - 1)).roundToInt()
-            drawImageOn(corners, ticket.at(scale * max(abs(square), 0.6f)), shades[shade])
+            drawImageOn(corners, ticket.at(scale * max(abs(square), 0.4f)), shades[shade])
             if (edgeOn > 0f) {
                 frame.place(0f, top, 0f)
                 project(frame.x, frame.y, frame.z)
@@ -747,28 +853,93 @@ internal class HangerRailScene {
             }
         }
 
-        // Seen from the side the wire is narrower than the picture of it can
-        // be, so it is laid down again as a line.
-        val thin = 1f - smoothstep(0.08f, 0.4f, abs(square))
-        if (thin > 0f) {
-            frame.place(0f, -0.01f, 0f)
+        // Square on, the wire is a picture. Turned away that would go as thin
+        // as the turn makes it, where wire is as thick from any side, so it
+        // is bent there in lines of its own.
+        val flat = smoothstep(0.42f, 0.6f, abs(square))
+        if (flat < 1f) drawWire(frame, scale)
+        if (!place(frame, -COVER_HALF * flip, COVER_HALF * flip, COVER_TOP, bagBottom(ratio) - 0.02f)) return
+        val size = scale * max(abs(square), 0.45f)
+        if (flat > 0f) drawImageOn(corners, cover.wire.at(size), null, flat)
+        drawImageOn(corners, cover.bag.at(size), null)
+
+        // The plastic flashes as it turns through the light.
+        val l = sqrt(vx * vx + vz * vz)
+        val nx = -frame.az * flip
+        val nz = frame.ax * flip
+        val back = 2f * (nx * vx + nz * vz) / l
+        val toLight = (back * nx - vx / l) * SHEEN_X + (back * nz - vz / l) * SHEEN_Z
+        val sheen = smoothstep(0.55f, 1f, toLight) * smoothstep(0.1f, 0.4f, abs(square))
+        if (sheen > 0.01f) drawImageOn(corners, cover.sheen.at(size), null, sheen)
+    }
+
+    /** The hanger as wire: the hook, the shank and the arms, followed through the world. */
+    private fun DrawScope.drawWire(frame: HangerFrame, scale: Float) {
+        fun to(i: Int, a: Float, y: Float) {
+            frame.place(a, y, 0f)
             project(frame.x, frame.y, frame.z)
-            val x0 = px
-            val y0 = py
-            frame.place(0f, BAR_Y - WIRE / 2f, 0f)
-            project(frame.x, frame.y, frame.z)
-            wire(Offset(x0, y0), Offset(px, py), WIRE * scale, thin)
+            hookX[i] = px
+            hookY[i] = py
         }
-        if (place(frame, -COVER_HALF * flip, COVER_HALF * flip, COVER_TOP, bagBottom(ratio) - 0.02f)) {
-            drawImageOn(corners, cover.at(scale * max(abs(square), 0.35f)), null)
+        wire.clear()
+        scratch.rewind()
+        val w = WIRE * scale
+        for (arm in 0 until 3) {
+            to(0, if (arm == 2) -ARM else 0f, if (arm == 2) BAR_Y else APEX_Y)
+            to(1, if (arm == 1) -ARM else ARM, BAR_Y)
+            strand(2, w, 0.4f * w)
+        }
+        val r = RING_R - WIRE / 2f
+        for (i in 0..HOOK_STEPS) {
+            val a = (172f + 278f * i / HOOK_STEPS) * PI.toFloat() / 180f
+            to(i, r * cos(a), -RING_R - r * sin(a))
+        }
+        to(HOOK_STEPS + 1, 0f, APEX_Y)
+        strand(HOOK_STEPS + 2, w, 0f)
+        if (meshesOnScreen) {
+            drawIntoCanvas { wire.draw(it) }
+        } else {
+            drawPath(scratch, WIRE_DARK, style = Stroke(w, join = StrokeJoin.Round))
+            drawPath(scratch, WIRE_MID, style = Stroke(w * 0.68f, join = StrokeJoin.Round))
+            drawPath(scratch, WIRE_LIGHT, style = Stroke(w * 0.24f, join = StrokeJoin.Round))
         }
     }
 
-    private fun DrawScope.wire(from: Offset, to: Offset, w: Float, alpha: Float) {
-        drawLine(WIRE_DARK, from, to, w, StrokeCap.Round, alpha = alpha)
-        drawLine(WIRE_MID, from, to, w * 0.66f, StrokeCap.Round, alpha = alpha)
-        val by = Offset(-w * 0.14f, 0f)
-        drawLine(WIRE_LIGHT, from + by, to + by, w * 0.26f, StrokeCap.Round, alpha = alpha)
+    /** A length of wire [w] thick through the first [n] hook points, run on by [past] at both ends. */
+    private fun strand(n: Int, w: Float, past: Float) {
+        if (!meshesOnScreen) {
+            for (i in 0 until n) if (i == 0) scratch.moveTo(hookX[0], hookY[0]) else scratch.lineTo(hookX[i], hookY[i])
+            return
+        }
+        val half = max(w / 2f, 0.6f)
+        val rows = STRAND_AT.size + 2
+        for (i in 0 until n) {
+            // Square to the wire, and at a corner halfway between its two sides.
+            val a = max(i - 1, 0)
+            val b = min(i + 1, n - 1)
+            val inX = hookX[i] - hookX[a]
+            val inY = hookY[i] - hookY[a]
+            val outX = hookX[b] - hookX[i]
+            val outY = hookY[b] - hookY[i]
+            val inL = max(hypot(inX, inY), 1e-3f)
+            val outL = max(hypot(outX, outY), 1e-3f)
+            var dx = inX / inL + outX / outL
+            var dy = inY / inL + outY / outL
+            val l = max(hypot(dx, dy), 1e-3f)
+            dx /= l
+            dy /= l
+            val wide = if (i == 0 || i == n - 1) 1f else min(2f / l, 1.6f)
+            val on = if (i == 0) -past else if (i == n - 1) past else 0f
+            val x = hookX[i] + dx * on
+            val y = hookY[i] + dy * on
+            for (k in 0 until rows) {
+                val band = (k - 1).coerceIn(0, STRAND_AT.lastIndex)
+                val edge = if (k == 0) -FEATHER else if (k == rows - 1) FEATHER else 0f
+                val off = STRAND_AT[band] * half * wide + edge
+                wire.point(x - dy * off, y + dx * off, if (edge == 0f) STRAND[band] else STRAND[band].copy(alpha = 0f))
+            }
+            if (i > 0) wire.join(wire.size - 2 * rows, wire.size - rows, rows)
+        }
     }
 
     /** The four corners of a piece of the hanger's plane, into [corners]. */
@@ -782,10 +953,10 @@ internal class HangerRailScene {
         return true
     }
 
-    private fun DrawScope.drawImageOn(q: FloatArray, image: ImageBitmap, filter: ColorFilter?) {
+    private fun DrawScope.drawImageOn(q: FloatArray, image: ImageBitmap, filter: ColorFilter?, alpha: Float = 1f) {
         if (!quadMatrix(q, image.width.toFloat(), image.height.toFloat(), matrix)) return
         withTransform({ transform(matrix) }) {
-            drawImage(image, colorFilter = filter, filterQuality = FilterQuality.Low)
+            drawImage(image, alpha = alpha, colorFilter = filter, filterQuality = FilterQuality.Low)
         }
     }
 
@@ -802,8 +973,8 @@ internal class HangerRailScene {
         // The face along the rail takes the light as a ticket there would.
         val out = if (frame.near) 1f else -1f
         val lit = smoothstep(0.15f, 1f, out * (-frame.railZ * LIGHT_X + frame.railX * LIGHT_Z))
-        drawPath(clampFaces[0], Color(0xFF1C2025))
-        drawPath(clampFaces[2], Color(0xFF30343A))
+        drawPath(clampFaces[0], Color(0xFF22262B))
+        drawPath(clampFaces[2], Color(0xFF15181D))
         drawPath(clampFaces[1], lerp(CLAMP_DARK, CLAMP_LIT, lit))
     }
 
@@ -834,9 +1005,10 @@ internal class HangerRailScene {
             if (i == 0) scratch.moveTo(hullX[at], hullY[at]) else scratch.lineTo(hullX[at], hullY[at])
         }
         scratch.close()
-        drawPath(scratch, lerp(background, Color.White, 0.45f), alpha = 0.34f + 0.16f * edgeOn)
-        drawPath(
-            scratch, BAG_LINE, alpha = 0.05f + 0.3f * edgeOn,
+        val body = lerp(background, Color.White, 0.45f).copy(alpha = 0.34f + 0.16f * edgeOn)
+        if (meshesOnScreen) drawBody(m, body) else drawPath(scratch, body)
+        if (edgeOn > 0f) drawPath(
+            scratch, BAG_LINE, alpha = 0.32f * edgeOn,
             style = Stroke(max(0.007f * scale, 1f), join = StrokeJoin.Round),
         )
         if (edgeOn > 0f) {
@@ -851,6 +1023,37 @@ internal class HangerRailScene {
             drawPath(scratch, BAG_LINE, alpha = 0.22f * edgeOn, style = Stroke(max(0.005f * scale, 1f)))
         }
     }
+
+    /** The first [m] points of the hull, filled out from the middle. */
+    private fun DrawScope.drawBody(m: Int, color: Color) {
+        if (m < 3) return
+        var mx = 0f
+        var my = 0f
+        for (i in 0 until m) {
+            mx += hullX[hullAt[i]] / m
+            my += hullY[hullAt[i]] / m
+        }
+        val clear = color.copy(alpha = 0f)
+        body.clear()
+        for (ring in 0..2) for (i in 0..m) {
+            val x = hullX[hullAt[i % m]]
+            val y = hullY[hullAt[i % m]]
+            val l = max(hypot(x - mx, y - my), 1e-3f)
+            when (ring) {
+                0 -> body.point(mx, my, color)
+                1 -> body.point(x, y, color)
+                else -> body.point(x + (x - mx) / l * FEATHER, y + (y - my) / l * FEATHER, clear)
+            }
+        }
+        body.join(0, m + 1, m + 1)
+        body.join(m + 1, 2 * (m + 1), m + 1)
+        drawIntoCanvas { body.draw(it) }
+    }
+
+    private val body = Mesh()
+    private val wire = Mesh()
+    private val hookX = FloatArray(HOOK_STEPS + 2)
+    private val hookY = FloatArray(HOOK_STEPS + 2)
 
     private val hullX = FloatArray(BAG_ROWS.size * 8)
     private val hullY = FloatArray(BAG_ROWS.size * 8)
@@ -941,26 +1144,32 @@ internal class HangerRailScene {
 }
 
 private const val NOT_DRAWN = Float.MAX_VALUE
-private const val SHADE_LEVELS = 9
+
+/** Pixels to a width the floor's shadow is painted at, the most it comes to, and its soft edge. */
+private const val SHADE_UNIT = 64f
+private const val SHADE_MOST = 1400f
+private const val SHADE_SOFT = 0.075f
+private const val TICKET_FADE = 0.2f
+private val SOFTENS = floatArrayOf(0.4f, 0.75f, 1f)
+
+/** Pixels the edge of a mesh fades out over. */
+private const val FEATHER = 1.1f
+
+/** Cuts to each half turn of the loop. */
+private const val BEND_CUTS = 52
+
 private const val FLOOR_REACH = 16
-private const val GRID_HALF = 2.9f
+private const val GRID_HALF = 3.4f
 
 /** Where the light is, across the floor. */
 private const val LIGHT_X = 0.98f
 private const val LIGHT_Z = -0.12f
 
+/** Where the window is that the bags catch, across the floor. */
+private const val SHEEN_X = 0.42f
+private const val SHEEN_Z = 0.91f
+
 private val POSTS = floatArrayOf(-1.25f, 1.7f, 1.0f, -1.6f)
-
-private class Tone(val from: Float, val to: Float, val color: Color)
-
-/** A pole's shine, across it from left to right. */
-private val POLE_TONES = listOf(
-    Tone(-1f, 1f, Color(0xFF6A6A6A)),
-    Tone(-0.82f, 0.9f, Color(0xFF9A9B9B)),
-    Tone(-0.3f, 0.42f, Color(0xFF545555)),
-    Tone(-0.02f, 0.5f, Color(0xFF86878A)),
-    Tone(0.46f, 0.74f, Color(0xFFF5F6F5)),
-)
 
 /** A plate's top or bottom, long side and end. */
 private val PLATE_TONES = listOf(Color(0xFF55575A), Color(0xFF77797B), Color(0xFF8C8E90))
@@ -968,9 +1177,14 @@ private val PLATE_TONES = listOf(Color(0xFF55575A), Color(0xFF77797B), Color(0xF
 private val CLAMP_DARK = Color(0xFF05080C)
 private val CLAMP_LIT = Color(0xFF474A4F)
 
+/** How finely the hook is bent, and the tones across a wire from side to side. */
+private const val HOOK_STEPS = 18
+private val STRAND_AT = floatArrayOf(-1f, -0.6f, -0.1f, 0.15f, 0.65f, 1f)
+
 internal val WIRE_DARK = Color(0xFF55575C)
 internal val WIRE_MID = Color(0xFFA2A4A9)
 internal val WIRE_LIGHT = Color(0xFFF1F2F3)
+private val STRAND = arrayOf(WIRE_DARK, WIRE_MID, WIRE_LIGHT, WIRE_LIGHT, WIRE_MID, WIRE_DARK)
 private val BAG_LINE = Color(0xFF8D918F)
 
 private val RING_COS = FloatArray(8) { cos(it * PI.toFloat() / 4f) }
@@ -1037,11 +1251,11 @@ private fun quadMatrix(q: FloatArray, w: Float, h: Float, out: Matrix): Boolean 
  */
 internal class MipImage(full: ImageBitmap, private val unit: Float) {
     private val levels = buildList {
-        add(full)
+        add(full.finished())
         repeat(3) {
             val last = last()
             if (min(last.width, last.height) < 48) return@buildList
-            add(scaled(last, (last.width + 1) / 2, (last.height + 1) / 2))
+            add(scaled(last, (last.width + 1) / 2, (last.height + 1) / 2).finished())
         }
     }
 

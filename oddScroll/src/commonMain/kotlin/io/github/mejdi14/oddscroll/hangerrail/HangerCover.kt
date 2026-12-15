@@ -3,6 +3,7 @@ package io.github.mejdi14.oddscroll.hangerrail
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
@@ -35,25 +36,27 @@ internal fun paint(w: Int, h: Int, draw: DrawScope.() -> Unit): ImageBitmap {
     CanvasDrawScope().draw(
         Density(1f), LayoutDirection.Ltr, Canvas(bitmap), Size(w.toFloat(), h.toFloat()), draw,
     )
-    return bitmap
+    return bitmap.finished()
 }
 
 /**
- * The wire hanger and the front of the clear bag over it, on nothing, for a
- * ticket of [ratio]. They lie in the ticket's own plane, so one picture of
- * them goes over every ticket through the same projection the ticket does.
+ * The wire hanger, the front of the clear bag over it and the light on the
+ * bag, each on nothing, for a ticket of [ratio]. They lie in the ticket's own
+ * plane, so one picture of each goes over every ticket through the projection
+ * the ticket has.
  */
-internal fun hangerCover(ratio: Float): ImageBitmap {
-    val u = COVER_UNIT
-    val foot = bagBottom(ratio)
-    val w = ceil(2f * COVER_HALF * u).toInt()
-    val h = ceil((COVER_TOP - foot + 0.02f) * u).toInt()
-    return paint(w, h) {
-        translate(COVER_HALF * u, COVER_TOP * u) {
-            drawWire(u)
-            drawPlastic(u, foot)
-        }
-    }
+internal class HangerCover(ratio: Float) {
+    private val foot = bagBottom(ratio)
+    private val w = ceil(2f * COVER_HALF * COVER_UNIT).toInt()
+    private val h = ceil((COVER_TOP - foot + 0.02f) * COVER_UNIT).toInt()
+
+    val wire = layer { drawWire(COVER_UNIT) }
+    val bag = layer { drawPlastic(COVER_UNIT, foot) }
+    val sheen = layer { drawSheen(COVER_UNIT, foot) }
+
+    private fun layer(draw: DrawScope.() -> Unit) = MipImage(
+        paint(w, h) { translate(COVER_HALF * COVER_UNIT, COVER_TOP * COVER_UNIT, draw) }, COVER_UNIT,
+    )
 }
 
 /** Bent wire: up the middle of it a shine, off the middle towards the light. */
@@ -90,24 +93,54 @@ private fun DrawScope.drawWire(u: Float) {
     }
 }
 
+/** Where the bag's two sheets are sealed at the hem, they ripple. */
+private fun hem(x: Float, u: Float) = (sin(x * 19f) * 0.006f + sin(x * 43f + 1f) * 0.004f) * u
+
+private fun bagOutline(u: Float, foot: Float) = Path().apply {
+    val top = APEX_Y + 0.03f
+    fun y(t: Float) = -(top + (foot - top) * t) * u
+    moveTo(-bagHalf(0f) * u, y(0f))
+    for (i in 1..60) lineTo(-bagHalf(i / 60f) * u, y(i / 60f))
+    val half = bagHalf(1f)
+    for (i in 0..40) {
+        val x = -half + 2f * half * i / 40f
+        lineTo(x * u, y(1f) + hem(x, u))
+    }
+    for (i in 60 downTo 0) lineTo(bagHalf(i / 60f) * u, y(i / 60f))
+    close()
+}
+
+/** Window light on the plastic: two leaning bars, broken where the sheet is creased. */
+private fun DrawScope.drawSheen(u: Float, foot: Float) {
+    val random = Random(11)
+    clipPath(bagOutline(u, foot)) {
+        for ((from, wide) in listOf(-0.36f to 0.20f, -0.06f to 0.07f)) {
+            val strips = 26
+            for (i in 0 until strips) {
+                val across = (i + 0.5f) / strips
+                val x = (from + wide * across) * u
+                val lean = 0.30f * u
+                val top = (0.42f + 0.10f * random.nextFloat()) * u
+                val end = (-foot - 0.05f - 0.22f * random.nextFloat()) * u
+                drawLine(
+                    brush = Brush.verticalGradient(
+                        0f to Color.White.copy(alpha = 0f), 0.2f to Color.White,
+                        0.6f to Color.White.copy(alpha = 0.75f), 1f to Color.White.copy(alpha = 0f),
+                        startY = top, endY = end,
+                    ),
+                    start = Offset(x + lean, top), end = Offset(x, end),
+                    strokeWidth = wide / strips * 1.5f * u,
+                    alpha = 0.34f * sin(PI.toFloat() * across) * (0.6f + 0.4f * random.nextFloat()),
+                )
+            }
+        }
+    }
+}
+
 private fun DrawScope.drawPlastic(u: Float, foot: Float) {
     val top = APEX_Y + 0.03f
     fun y(t: Float) = -(top + (foot - top) * t) * u
-    // Where the bag's two sheets are sealed at the hem, they ripple.
-    fun hem(x: Float) = (sin(x * 19f) * 0.006f + sin(x * 43f + 1f) * 0.004f) * u
-
-    val bag = Path().apply {
-        moveTo(-bagHalf(0f) * u, y(0f))
-        for (i in 1..40) lineTo(-bagHalf(i / 40f) * u, y(i / 40f))
-        val half = bagHalf(1f)
-        for (i in 0..40) {
-            val x = -half + 2f * half * i / 40f
-            lineTo(x * u, y(1f) + hem(x))
-        }
-        for (i in 40 downTo 0) lineTo(bagHalf(i / 40f) * u, y(i / 40f))
-        close()
-    }
-
+    val bag = bagOutline(u, foot)
     val random = Random(7)
     clipPath(bag) {
         drawPath(bag, Color.White, alpha = 0.07f)
@@ -149,18 +182,18 @@ private fun DrawScope.drawPlastic(u: Float, foot: Float) {
         // The sides, where the sheet turns away and is looked at through its
         // length, and the hem.
         for (k in 1..5) {
-            drawPath(bag, Color(0xFF7F8784), alpha = 0.028f, style = Stroke(0.011f * u * k))
+            drawPath(bag, Color(0xFF7F8784), alpha = 0.02f, style = Stroke(0.011f * u * k))
         }
         for (i in 0..26) {
             val x = -0.58f + 1.16f * (i + 0.6f * cos(i * 3.7f)) / 26f
             drawLine(
                 color = if (i % 3 == 0) Color(0xFF7F8784) else Color.White,
-                start = Offset(x * u, y(1f) + hem(x)),
+                start = Offset(x * u, y(1f) + hem(x, u)),
                 end = Offset((x + 0.004f) * u, y(1f) - (0.03f + 0.03f * sin(i * 5f)) * u),
                 strokeWidth = 0.007f * u,
                 alpha = if (i % 3 == 0) 0.14f else 0.5f,
             )
         }
     }
-    drawPath(bag, Color.White, alpha = 0.55f, style = Stroke(0.004f * u, join = StrokeJoin.Round))
+    drawPath(bag, Color.White, alpha = 0.4f, style = Stroke(0.004f * u, join = StrokeJoin.Round))
 }
