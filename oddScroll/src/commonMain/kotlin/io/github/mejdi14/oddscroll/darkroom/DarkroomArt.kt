@@ -173,7 +173,7 @@ private fun paintPegs(): ImageBitmap {
     }
 }
 
-private fun DrawScope.peg(u: Float, side: Int) {
+internal fun DrawScope.peg(u: Float, side: Int) {
     val wide = 0.037f * u
     val top = -0.14f * u
     val foot = 0.155f * u

@@ -93,11 +93,29 @@ The rack draws every case once before it can be used; `state.loaded` runs from
 
 ## Darkroom
 
-The demo opens in **Midnight Darkroom**, a photographic studio with a fixed
-camera and a dry workbench. Drag anywhere to turn the wheel, flick it or tap
-a photograph to bring it under the lamp. The centre print develops as the
-wheel settles. Pull the cord to inspect the roll in white light. Prints below
-80% development go dark. Pull again to start a fresh roll.
+The **Midnight Darkroom** demo hangs twelve noir photographs from a suspended
+steel rail. Drag or flick to turn it, scroll with a wheel or trackpad, or tap
+a photograph to bring it to the front. Pull or tap the ivory switch at the
+upper right to fade between daylight and the red safelight. The prints stay
+developed and the rail keeps its position.
+
+```kotlin
+val state = rememberDarkroomScrollState(initialLightOn = true)
+DarkroomArchive(
+    items = prints,
+    modifier = Modifier.fillMaxSize(),
+    state = state,
+)
+```
+
+The demo opens with the app's current theme. In the library the archive starts
+in midnight mode by default. Call `state.toggleLight()` to change the light.
+
+### Photographic backdrop
+
+For prints that develop as they reach the front, supply a room photograph.
+Switching on the light darkens unfinished prints. Switching it off starts
+a fresh roll.
 
 ```kotlin
 DarkroomScroll(
@@ -187,6 +205,7 @@ in the demo as its default; each is documented in KDoc.
 | `LiftStackScroll` | `LiftStackItem` | a deck that runs up through itself; tap stands the top card up (`state.toggleLift()`); `markerColor`, `matColor`, `liftPace` |
 | `CdRackScroll` | `CdRackItem` | see above |
 | `DarkroomScroll` | `DarkroomItem` | see above |
+| `DarkroomArchive` | `DarkroomItem` | see above |
 | `GalleryWallScroll` | `GalleryWallItem` | paintings round the inside of a room; `frame` (`GalleryWallFrame`, `GalleryWallOrnament`), `labels`, `roomDepth`, `roomHalfWidth`, `gap`, `eyeLevel`, `stiffness` |
 | `TerraceScroll` | `TerraceItem` | a deck stacked back both ways from the front card; `depth`, `shrink`, `levelStep`, `aspect`, `shadowColor` |
 | `RunwayScroll` | `RunwayItem` | card plinths on a colour-banded runway with a margin index; `sections`, `contentColor`, `shadowColor`, settle spring; state adds `autoplay` and `animateScrollToSection` |
@@ -242,7 +261,7 @@ makes the key and puts both there.
 
 ## Credits
 
-The Midnight Darkroom demo room and roll images were created with OpenAI image generation for this project. The 1940s case is fictional.
+The Midnight Darkroom photographs were created with OpenAI image generation for this project. The 1940s case is fictional.
 
 Flex Carousel's paintings are museum scans from [Unsplash](https://unsplash.com)
 ([licence](https://unsplash.com/license)) by the

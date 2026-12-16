@@ -101,7 +101,7 @@ private const val NOT_DRAWN = Float.MAX_VALUE
  * twice at most: its far side, whole, then the hub, then its near one. That is
  * the only sorting the scene needs.
  */
-internal class DarkroomScene(private val studio: Studio? = null) {
+internal class DarkroomScene(private val studio: Studio? = null, private val archive: ArchiveRail? = null) {
     private var width = -1f
     private var height = -1f
     private var zoom = 1f
@@ -188,10 +188,10 @@ internal class DarkroomScene(private val studio: Studio? = null) {
      * picture itself.
      */
     private val stageCount = if (studio == null) STAGES else 128
-    private val coloured = stages(red = false)
+    private val coloured = if (archive == null) stages(red = false) else emptyArray()
 
     /** The same by the safelight, which has nothing but red in it to show a picture with. */
-    private val reddened = if (studio == null) stages(red = true) else coloured
+    private val reddened = if (studio == null && archive == null) stages(red = true) else coloured
 
     private fun stages(red: Boolean) = Array(stageCount) {
         val exposure = it / (stageCount - 1f)
@@ -230,8 +230,12 @@ internal class DarkroomScene(private val studio: Studio? = null) {
             quads = FloatArray(count * 8)
             depths = FloatArray(count)
             order = IntArray(count)
-            sheets = Array(count) { Sheet() }
+            if (archive == null) sheets = Array(count) { Sheet() }
             drops.forEach { it.phase = Phase.None }
+        }
+        if (archive != null) {
+            archive.fit(w, h)
+            return
         }
         // More prints make a wider wheel, not a tighter one.
         apart = 2f * PI.toFloat() / count
@@ -971,24 +975,34 @@ internal class DarkroomScene(private val studio: Studio? = null) {
 
     private fun DrawScope.drawCord(state: DarkroomScrollState) {
         val white = state.whiteness
-        cordX = width - if (studio == null) (width * 0.13f).clamped(40.dp.toPx(), 120.dp.toPx())
-            else (width * 0.056f).clamped(40.dp.toPx(), 96.dp.toPx())
-        val rest = if (studio == null) (height * 0.19f).clamped(92.dp.toPx(), 190.dp.toPx())
-            else (height * (if (width < height) 0.175f else 0.22f)) + 14.dp.toPx()
+        cordX = when {
+            archive != null -> min(archive.switchX, width - 24.dp.toPx())
+            studio != null -> width - (width * 0.056f).clamped(40.dp.toPx(), 96.dp.toPx())
+            else -> width - (width * 0.13f).clamped(40.dp.toPx(), 120.dp.toPx())
+        }
+        val rest = when {
+            archive != null -> archive.switchY + 14.dp.toPx()
+            studio != null -> height * (if (width < height) 0.175f else 0.22f) + 14.dp.toPx()
+            else -> (height * 0.19f).clamped(92.dp.toPx(), 190.dp.toPx())
+        }
         val long = rest + state.cordPull * CORD_TRAVEL.dp.toPx()
         val from = Offset(cordX, -14.dp.toPx())
         knobX = cordX + sin(state.cordSway) * long
         knobY = from.y + cos(state.cordSway) * long
-        val high = 46.dp.toPx()
+        val high = if (archive == null) 46.dp.toPx() else (height * 0.083f).clamped(42.dp.toPx(), 90.dp.toPx())
         val wide = high * KNOB_W / KNOB_H
         val top = Offset(
             knobX - sin(state.cordSway) * high * 0.45f,
             knobY - cos(state.cordSway) * high * 0.45f,
         )
-        drawLine(lerp(Color(0xFF2A0605), Color(0xFF6D6653), white), from + Offset(0.8.dp.toPx(), 0f), top + Offset(0.8.dp.toPx(), 0f), 2.4.dp.toPx())
-        drawLine(lerp(Color(0xFFD9604A), Color(0xFFF2EBD8), white), from, top, 1.3.dp.toPx())
+        if (archive != null) {
+            archive.twine(this, from, top, high * 0.052f)
+        } else {
+            drawLine(lerp(Color(0xFF2A0605), Color(0xFF6D6653), white), from + Offset(0.8.dp.toPx(), 0f), top + Offset(0.8.dp.toPx(), 0f), 2.4.dp.toPx())
+            drawLine(lerp(Color(0xFFD9604A), Color(0xFFF2EBD8), white), from, top, 1.3.dp.toPx())
+        }
         val at = Offset(knobX, knobY)
-        if (white < 1f) withTransform({
+        if (archive == null && white < 1f) withTransform({
             translate(at.x, at.y)
             scale(high / KNOB_H, high / KNOB_H, Offset.Zero)
         }) {
@@ -999,7 +1013,7 @@ internal class DarkroomScene(private val studio: Studio? = null) {
             translate(knobX - wide / 2f, knobY - high / 2f)
             scale(wide / KNOB_W, high / KNOB_H, Offset.Zero)
         }) {
-            drawImage(knob, colorFilter = if (white > 0.5f) null else KNOB_DARK, filterQuality = FilterQuality.Medium)
+            drawImage(knob, colorFilter = if (archive != null || white > 0.5f) null else KNOB_DARK, filterQuality = FilterQuality.Medium)
         }
     }
 
@@ -1010,8 +1024,15 @@ internal class DarkroomScene(private val studio: Studio? = null) {
     // --- the frame ------------------------------------------------------------------------------
 
     fun draw(
-        scope: DrawScope, state: DarkroomScrollState, pictures: List<MipImage>, art: SheetArt, cord: Boolean,
+        scope: DrawScope, state: DarkroomScrollState, pictures: List<MipImage>, art: SheetArt?, cord: Boolean,
     ) = with(scope) {
+        if (archive != null) {
+            depths.fill(NOT_DRAWN)
+            archive.draw(this, state, pictures, quads, depths)
+            if (cord) drawCord(state)
+            return@with
+        }
+        requireNotNull(art)
         hang(state)
         if (studio == null) drawBath(state, pictures, art) else studio.drawRoom(this, state.whiteness)
         for (side in 0..1) {
@@ -1087,6 +1108,7 @@ internal class DarkroomScene(private val studio: Studio? = null) {
      * goes the other way across the screen.
      */
     fun dragged(slot: Int, position: Float, dx: Float, dy: Float): Float {
+        if (archive != null) return -dx / archive.stride
         if (studio != null) return -dx * (1f - studio.perspective) / (studio.radius * apart)
         val a = (slot - position % slots) * apart
         val e = 0.05f * apart
@@ -1142,7 +1164,7 @@ private val SHADE = arrayOf(0.7f, 0.62f, 0.4f, 0.13f, 0f).map { Color(0xFF0A0F0D
  * written into [out] — Compose's `Matrix` has the perspective terms in its
  * fourth column, and every target honours them.
  */
-private fun quadMatrix(q: FloatArray, w: Float, h: Float, out: Matrix): Boolean {
+internal fun quadMatrix(q: FloatArray, w: Float, h: Float, out: Matrix): Boolean {
     val x0 = q[0]; val y0 = q[1]
     val x1 = q[2]; val y1 = q[3]
     val x2 = q[4]; val y2 = q[5]

@@ -88,6 +88,11 @@ private const val WINDOW = 0.1f
 fun rememberDarkroomScrollState(initialIndex: Int = 0): DarkroomScrollState =
     remember { DarkroomScrollState(initialIndex) }
 
+/** Starts the archive under the chosen light without animating a switch on first composition. */
+@Composable
+fun rememberDarkroomScrollState(initialLightOn: Boolean, initialIndex: Int = 0): DarkroomScrollState =
+    remember { DarkroomScrollState(initialIndex, initialLightOn) }
+
 /**
  * How far the wheel has turned, how each print on it swings and how far it has
  * developed, which light is on, and where it is all seen from.
@@ -96,7 +101,7 @@ fun rememberDarkroomScrollState(initialIndex: Int = 0): DarkroomScrollState =
  * `i - position` places round from the near side of the room; the one at the
  * front is whichever faces the eye, wherever round the wheel that is.
  */
-class DarkroomScrollState internal constructor(initialIndex: Int = 0) {
+class DarkroomScrollState internal constructor(initialIndex: Int = 0, initialLightOn: Boolean = false) {
 
     /** Prints the wheel has turned. Unbounded; wrapped only when one is drawn. */
     internal var position = initialIndex.toFloat()
@@ -108,6 +113,7 @@ class DarkroomScrollState internal constructor(initialIndex: Int = 0) {
         private set
     private var studio = false
     private var wheelTimeout = 0f
+    private var wheelStart = 0f
     internal var atRest by mutableStateOf(false)
         private set
 
@@ -161,8 +167,8 @@ class DarkroomScrollState internal constructor(initialIndex: Int = 0) {
     /** True while the wheel is dragged, coasting or turning to a print. */
     val isScrollInProgress: Boolean get() = dragging || moving
 
-    /** Whether the white light is on, which shows the finished prints in colour and ruins the rest. */
-    var isLightOn by mutableStateOf(false)
+    /** Whether the white light is on. The archive keeps its prints under both lights. */
+    var isLightOn by mutableStateOf(initialLightOn)
         private set
 
     /** How far round the room the wheel is seen from, in radians. */
@@ -182,7 +188,7 @@ class DarkroomScrollState internal constructor(initialIndex: Int = 0) {
         private set
 
     /** How far the room has gone from the safelight (0) to the white light (1). */
-    internal var whiteness = 0f
+    internal var whiteness = if (initialLightOn) 1f else 0f
         private set
     private var sinceSwitch = 10f
 
@@ -260,7 +266,8 @@ class DarkroomScrollState internal constructor(initialIndex: Int = 0) {
     // --- the light ---------------------------------------------------------------
 
     /**
-     * Pulls the cord. Turning the white light on shows every finished print in
+     * Pulls the cord. The archive changes light only. On a developing wheel,
+     * turning the white light on shows every finished print in
      * its colours and blackens the sheets that were not; turning it off again
      * hangs fresh ones all round.
      */
@@ -308,6 +315,7 @@ class DarkroomScrollState internal constructor(initialIndex: Int = 0) {
     fun scrollTo(index: Int) {
         if (dragging) return
         atRest = false
+        wheelTimeout = 0f
         position = nearest(index) - round
         drawnAt = position
         frontIndex = front.roundToInt()
@@ -367,6 +375,7 @@ class DarkroomScrollState internal constructor(initialIndex: Int = 0) {
             atRest = false
             // Accumulate trackpad fractions, then snap once at the end of the gesture.
             val from = if (target.isNaN()) front else target
+            if (wheelTimeout <= 0f) wheelStart = from.roundToInt().toFloat()
             target = (from + by).coerceIn(front - 3f, front + 3f)
             wheelTimeout = 0.11f
             moving = true
@@ -379,6 +388,7 @@ class DarkroomScrollState internal constructor(initialIndex: Int = 0) {
 
     internal fun onDragStart(seconds: Float) {
         atRest = false
+        wheelTimeout = 0f
         dragging = true
         moving = false
         target = Float.NaN
@@ -432,7 +442,8 @@ class DarkroomScrollState internal constructor(initialIndex: Int = 0) {
         turnWheel(dt)
         swingSheets(dt)
         switchLight(dt)
-        developSheets(dt)
+        // The archive uses finished paper. Neither light can spoil the roll.
+        if (!studio || developSeconds > 0f) developSheets(dt)
         swingCord(dt)
         tick++
         if (studio && settled()) atRest = true
@@ -493,12 +504,22 @@ class DarkroomScrollState internal constructor(initialIndex: Int = 0) {
     private fun settleStudio(dt: Float) {
         if (wheelTimeout > 0f) {
             wheelTimeout -= dt
-            if (wheelTimeout <= 0f) target = target.roundToInt().toFloat()
+            if (wheelTimeout <= 0f) {
+                val distance = target - wheelStart
+                // Short wheel detents can be less than half a nominal notch.
+                target = when {
+                    distance in 0.24f..0.5f -> wheelStart + 1f
+                    distance in -0.5f..-0.24f -> wheelStart - 1f
+                    else -> target.roundToInt().toFloat()
+                }
+            }
         }
-        val error = front - target
+        // Limit the spring's reach on long trips so a distant tap doesn't whip
+        // three large prints across the viewport in a fraction of a second.
+        val error = (front - target).coerceIn(-1.1f, 1.1f)
         val decay = exp(-10f * dt)
         val b = velocity + 10f * error
-        position = target - round + (error + b * dt) * decay
+        position += (error + b * dt) * decay - error
         velocity = (velocity - 10f * b * dt) * decay
         if (wheelTimeout <= 0f && abs(target - front) < 0.0008f && abs(velocity) < STILL) {
             position = target - round

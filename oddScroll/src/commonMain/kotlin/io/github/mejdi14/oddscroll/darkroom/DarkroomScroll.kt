@@ -145,6 +145,22 @@ fun DarkroomScroll(
     onItemClick = null, state = state, backdrop = backdrop, initialDevelopment = initialDevelopment,
 )
 
+/**
+ * An endless photographic archive with a suspended rail, wooden pegs and a pull switch.
+ * The prints are permanent. Tap or pull the cord to move between daylight and safelight
+ * without losing the current print. Drag anywhere, flick, scroll, or tap a print to turn.
+ */
+@Composable
+fun DarkroomArchive(
+    items: List<DarkroomItem>,
+    modifier: Modifier = Modifier,
+    state: DarkroomScrollState = rememberDarkroomScrollState(),
+) = DarkroomWheel(
+    items, modifier, printRatio = 0.75f, developSeconds = 0f, zoom = 1f, swing = 0.42f,
+    settle = true, lightCord = true, orbitEnabled = false, userScrollEnabled = true,
+    onItemClick = null, state = state, backdrop = null, initialDevelopment = emptyList(), archive = true,
+)
+
 @Composable
 private fun DarkroomWheel(
     items: List<DarkroomItem>,
@@ -161,25 +177,28 @@ private fun DarkroomWheel(
     state: DarkroomScrollState,
     backdrop: ImageBitmap?,
     initialDevelopment: List<Float>,
+    archive: Boolean = false,
 ) {
     require(printRatio > 0f) { "printRatio must be above 0, was $printRatio" }
     require(zoom > 0f) { "zoom must be above 0, was $zoom" }
     if (items.isEmpty()) {
-        Box(modifier.background(DARK))
+        Box(modifier.background(if (archive && state.isLightOn) Color(0xFFFFF9F1) else DARK))
         return
     }
 
-    val scene = remember(backdrop) { DarkroomScene(backdrop?.let { Studio(it) }) }
+    val scene = remember(backdrop, archive) {
+        DarkroomScene(backdrop?.let { Studio(it) }, if (archive) ArchiveRail() else null)
+    }
     // Keyed on the pictures rather than the list, so a host that builds its
     // list afresh each composition does not have them all cut again.
     val images = items.map { it.image }
-    val pictures = remember(images, printRatio) {
+    val pictures = remember(images, printRatio, archive) {
         images.map { image ->
             val bitmap = cardBitmap(image, printRatio, 0f)
-            MipImage(bitmap, bitmap.width / (1f - 2f * BORDER))
+            if (archive) archivePrint(bitmap) else MipImage(bitmap, bitmap.width / (1f - 2f * BORDER))
         }
     }
-    val art = remember(printRatio) { SheetArt(printRatio) }
+    val art = remember(printRatio, archive) { if (archive) null else SheetArt(printRatio) }
 
     val scrollEnabled by rememberUpdatedState(userScrollEnabled)
     val orbits by rememberUpdatedState(orbitEnabled)
@@ -193,7 +212,7 @@ private fun DarkroomWheel(
 
     SideEffect {
         state.itemCount = items.size
-        state.hang(scene.sheetsFor(items.size), initialDevelopment, backdrop != null)
+        state.hang(scene.sheetsFor(items.size), initialDevelopment, backdrop != null || archive)
         state.swing = swing
         state.settle = settle
         state.developSeconds = developSeconds
@@ -284,7 +303,8 @@ private fun DarkroomWheel(
                                     val d = change.scrollDelta
                                     val scroll = if (abs(d.x) > abs(d.y)) d.x else d.y
                                     if (scroll == 0f) continue
-                                    state.push(scroll / wheelNotch * NOTCH)
+                                    val gain = if (archive) 1f else NOTCH
+                                    state.push(scroll / wheelNotch * gain)
                                     hovered = NO_PRINT
                                     event.changes.forEach { it.consume() }
                                 }
