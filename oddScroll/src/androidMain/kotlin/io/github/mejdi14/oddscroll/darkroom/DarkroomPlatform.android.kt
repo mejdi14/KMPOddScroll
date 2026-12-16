@@ -1,4 +1,4 @@
-package io.github.mejdi14.oddscroll.hangerrail
+package io.github.mejdi14.oddscroll.darkroom
 
 import android.os.Build
 import androidx.compose.ui.graphics.ImageBitmap

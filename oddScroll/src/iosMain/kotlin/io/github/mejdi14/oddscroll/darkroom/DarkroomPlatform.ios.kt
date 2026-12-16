@@ -1,4 +1,4 @@
-package io.github.mejdi14.oddscroll.hangerrail
+package io.github.mejdi14.oddscroll.darkroom
 
 internal actual val wheelNotch: Float = 1f
 

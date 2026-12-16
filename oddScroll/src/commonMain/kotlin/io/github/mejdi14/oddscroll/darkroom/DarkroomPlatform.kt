@@ -1,4 +1,4 @@
-package io.github.mejdi14.oddscroll.hangerrail
+package io.github.mejdi14.oddscroll.darkroom
 
 import androidx.compose.ui.graphics.ImageBitmap
 
@@ -7,7 +7,7 @@ internal expect val wheelNotch: Float
 
 /**
  * Whether a mesh can be drawn straight to the screen. Where it cannot, the
- * rail is drawn to a bitmap when the eye moves and that goes to the screen.
+ * still parts are drawn to a bitmap when the eye moves and that goes to the screen.
  */
 internal expect val meshesOnScreen: Boolean
 

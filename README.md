@@ -91,34 +91,40 @@ The rack draws every case once before it can be used; `state.loaded` runs from
 
 <br>
 
-## Hanger Rail
+## Darkroom
 
-Tickets in clear bags on wire hangers, carried round a dry cleaner's overhead
-rail. Pull a ticket and the rail runs with it, flick it or turn the wheel to
-send it coasting; the hangers trail behind and swing to a stop. Drag clear of
-the tickets to walk round the rail, and tap a ticket to bring it to the front.
-(The work orders in the demo are printed and lettered by the demo's own code.)
+Photographs pegged round a wheel, over a round bath, under a red safelight.
+Every sheet starts out blank: stop and the ones facing you come up, darkest
+tones first; spin the wheel and they go by still white. Pull a print, flick it
+or turn the mouse's wheel. The faster it goes, the further the sheets fly out,
+and they drop back and drip when it stops. Drag clear of the prints to walk
+round the wheel or look down on it, and tap a print to bring it to the front.
+
+Pull the cord and the white light comes on. The finished prints show in full
+colour and the rest go black; pull it again for a wheel of fresh sheets.
 
 ```kotlin
-HangerRailScroll(
-    items = listOf(HangerRailItem(ticket, "1008 Cold Harbor"), /* ... */),
+DarkroomScroll(
+    items = listOf(DarkroomItem(photo, "Above the Clouds"), /* ... */),
     modifier = Modifier.fillMaxSize(),
 )
 ```
 
 | Parameter | Default | |
 | --- | --- | --- |
-| `background`, `shadowColor` | warm white, pale grey | the room, and the shadow on its floor; the plastic and chrome are shaded for a pale one |
-| `ticketRatio` | `0.8` | a ticket's width over its height |
-| `zoom` | `1` | how near the rail is seen |
-| `swing` | `1` | how far the hangers swing; `0` hangs them rigid |
-| `settle` | `false` | stop a coasting rail with a ticket dead at the front |
-| `orbitEnabled` | `true` | dragging clear of the tickets moves the eye; otherwise it pulls the rail |
+| `printRatio` | `0.8` | a sheet's width over its height |
+| `developSeconds` | `2.6` | how long a print at the front takes to come up; `0` hangs them all finished |
+| `zoom` | `1` | how near the wheel is seen |
+| `swing` | `1` | how far the sheets fly out and sway; `0` hangs them rigid |
+| `settle` | `true` | stop a coasting wheel with a print dead at the front |
+| `lightCord` | `true` | whether there is a cord to pull |
+| `orbitEnabled` | `true` | dragging clear of the prints moves the eye; otherwise it pulls the wheel |
 
-The loop holds a dozen hangers: fewer items are hung again to fill it, more
-make it longer. `state.orbitBy(yaw, pitch)` and `state.resetView()` move the eye
-from code. It is all common code, with no shader, so it looks the same on every
-target.
+The wheel holds a dozen sheets: fewer items are hung again to fill it, more
+make it wider. `state.toggleLight()` pulls the cord from code and
+`state.developed(index)` says how far a print has come up; `state.orbitBy(yaw,
+pitch)` and `state.resetView()` move the eye. It is all common code, with no
+shader, so it looks the same on every target.
 
 <br>
 
@@ -159,7 +165,7 @@ in the demo as its default; each is documented in KDoc.
 | `CardSphereScroll` | `ImageBitmap` | a field of cards that coasts and settles one at the front; `billboard`, `cardPerspective`, `coastDecay`, `snapSpeed`; no `step` |
 | `LiftStackScroll` | `LiftStackItem` | a deck that runs up through itself; tap stands the top card up (`state.toggleLift()`); `markerColor`, `matColor`, `liftPace` |
 | `CdRackScroll` | `CdRackItem` | see above |
-| `HangerRailScroll` | `HangerRailItem` | see above |
+| `DarkroomScroll` | `DarkroomItem` | see above |
 | `GalleryWallScroll` | `GalleryWallItem` | paintings round the inside of a room; `frame` (`GalleryWallFrame`, `GalleryWallOrnament`), `labels`, `roomDepth`, `roomHalfWidth`, `gap`, `eyeLevel`, `stiffness` |
 | `TerraceScroll` | `TerraceItem` | a deck stacked back both ways from the front card; `depth`, `shrink`, `levelStep`, `aspect`, `shadowColor` |
 | `RunwayScroll` | `RunwayItem` | card plinths on a colour-banded runway with a margin index; `sections`, `contentColor`, `shadowColor`, settle spring; state adds `autoplay` and `animateScrollToSection` |

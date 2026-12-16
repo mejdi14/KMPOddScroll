@@ -7,7 +7,7 @@ import kotlinx.browser.window
 @OptIn(ExperimentalComposeUiApi::class)
 fun main() {
     ComposeViewport {
-        // A link can open on a demo: .../#hanger_rail
+        // A link can open on a demo: .../#darkroom
         App(startRoute = window.location.hash.removePrefix("#"))
     }
 }

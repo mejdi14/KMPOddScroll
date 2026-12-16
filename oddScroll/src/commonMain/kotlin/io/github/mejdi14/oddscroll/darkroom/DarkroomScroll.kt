@@ -1,4 +1,4 @@
-package io.github.mejdi14.oddscroll.hangerrail
+package io.github.mejdi14.oddscroll.darkroom
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -25,9 +25,10 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.input.pointer.AwaitPointerEventScope
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.input.pointer.pointerInput
@@ -38,105 +39,118 @@ import androidx.compose.ui.unit.sp
 import io.github.mejdi14.oddscroll.internal.cardBitmap
 import io.github.mejdi14.oddscroll.internal.clamped
 import kotlin.math.abs
+import kotlin.math.max
 
-/** One ticket on the rail. Its [image] is kept as it is, so draw nothing more into it once it is here. */
-data class HangerRailItem(
-    /** Printed on both faces of the ticket, cropped to its shape. */
+/** One print on the line. Its [image] is kept as it is, so draw nothing more into it once it is here. */
+data class DarkroomItem(
+    /** Printed on the sheet inside a white border, cropped to its shape. */
     val image: ImageBitmap,
-    /** Shown beside a mouse that rests on the ticket; empty for nothing. */
+    /** Shown beside a mouse that rests on the print; empty for nothing. */
     val title: String = "",
 )
 
 /** A finger that moves further than this, in pixels, is dragging rather than tapping. */
 private const val TAP_SLOP = 8f
 
-/** Hangers the rail coasts on for a notch of the wheel. */
-private const val NOTCH = 0.55f
+/** Prints the wheel coasts on for a notch of the mouse's. */
+private const val NOTCH = 0.6f
 
 /** Radians of orbit for each radian's worth of pixels dragged. */
 private const val ORBIT_GAIN = 1.35f
 
+/** How far down the cord has to be pulled for the light to switch, as a share of its travel. */
+private const val CORD_CLICK = 0.5f
+
 /**
- * A dry cleaner's conveyor: tickets in clear bags on wire hangers, carried
- * round an overhead loop of chrome rail, with room all round it to look.
+ * A darkroom's drying wheel: photographs pegged round a hoop, turning over a
+ * round bath under a red safelight, and developing as they come to the front.
  *
- * Pull a ticket and the rail runs with it, whichever wall of the loop it hangs
- * on; flick to send the rail coasting, or turn the wheel. The hangers have
- * weight: they trail behind the rail the faster it goes, and swing through and
- * hang still again after it stops. Drag anywhere there is no ticket to walk
- * round the rail instead, or to see it from higher up. Tap a ticket and it is
- * brought round to the front.
+ * Every sheet starts out blank. Stop, and the ones facing you come up, the
+ * darkest tones first; spin the wheel and they go by still white. Drag a print
+ * and the wheel turns with it, flick it or turn the mouse's wheel to send it
+ * coasting. The faster it goes the further the sheets fly out from it, and
+ * they drop back and drip when it stops. Drag clear of the prints to walk
+ * round the wheel or look down on it, and tap a print to bring it to the front.
  *
- * The loop holds a dozen hangers; with fewer items they are hung again until
- * it is full, and with more its straights grow longer. Everything is drawn
- * through one real camera — each ticket through its own exact projection — in
- * common code, with no shader.
+ * The cord switches on the white light. That shows the finished prints in
+ * their colours and turns the rest black; switched off again, the wheel is
+ * hung with fresh sheets.
  *
- * @param items tickets, in order along the rail, which goes round.
+ * The wheel holds a dozen sheets; with fewer items they are hung again until
+ * it is full, and with more it is a wider wheel. Everything is drawn through
+ * one real camera — each print through its own exact projection — in common
+ * code, with no shader.
+ *
+ * @param items prints, in order round the wheel.
  * @param modifier the scene fills whatever size this gives it.
- * @param background the room. The plastic and the chrome are shaded for a pale one.
- * @param shadowColor the shadow on the floor, at its darkest.
- * @param ticketRatio a ticket's width over its height.
- * @param zoom how near it is seen; 1 fits the front of the loop in the frame.
- * @param swing how far the hangers swing, as a share of what they would; 0
- *   hangs them rigid.
- * @param settle stop a coasting rail with a ticket dead at the front. False
+ * @param printRatio a sheet's width over its height.
+ * @param developSeconds how long a sheet at the front takes to come up; 0
+ *   hangs them all finished.
+ * @param zoom how near it is seen; 1 fits the front of the wheel in the frame.
+ * @param swing how far the sheets fly out and sway, as a share of what they
+ *   would; 0 hangs them rigid.
+ * @param settle stop a coasting wheel with a print dead at the front. False
  *   lets it stop where it stops.
- * @param orbitEnabled whether dragging clear of the tickets moves the eye;
- *   when false it pulls the rail.
- * @param userScrollEnabled false ignores pulls, flicks and the wheel, and a
- *   tap no longer brings a ticket round; [state] can still run the rail, and
- *   [onItemClick] is still called.
- * @param onItemClick called with the tapped ticket's index in [items] in place
+ * @param lightCord whether there is a cord to pull. Without it
+ *   [DarkroomScrollState.toggleLight] still switches the light.
+ * @param orbitEnabled whether dragging clear of the prints moves the eye; when
+ *   false it pulls the wheel.
+ * @param userScrollEnabled false ignores pulls, flicks and the mouse's wheel,
+ *   and a tap no longer brings a print round; [state] can still turn the
+ *   wheel, and [onItemClick] is still called.
+ * @param onItemClick called with the tapped print's index in [items] in place
  *   of bringing it round — the host can call
- *   [HangerRailScrollState.animateScrollTo] itself.
- * @param state where the rail and the eye are; see [rememberHangerRailScrollState].
+ *   [DarkroomScrollState.animateScrollTo] itself.
+ * @param state where the wheel and the eye are, and which light is on; see
+ *   [rememberDarkroomScrollState].
  */
 @Composable
-fun HangerRailScroll(
-    items: List<HangerRailItem>,
+fun DarkroomScroll(
+    items: List<DarkroomItem>,
     modifier: Modifier = Modifier,
-    background: Color = Color(0xFFFCFBF5),
-    shadowColor: Color = Color(0xFFDFE0DB),
-    ticketRatio: Float = 0.8f,
+    printRatio: Float = 0.8f,
+    developSeconds: Float = 2.6f,
     zoom: Float = 1f,
     swing: Float = 1f,
-    settle: Boolean = false,
+    settle: Boolean = true,
+    lightCord: Boolean = true,
     orbitEnabled: Boolean = true,
     userScrollEnabled: Boolean = true,
     onItemClick: ((index: Int) -> Unit)? = null,
-    state: HangerRailScrollState = rememberHangerRailScrollState(),
+    state: DarkroomScrollState = rememberDarkroomScrollState(),
 ) {
-    require(ticketRatio > 0f) { "ticketRatio must be above 0, was $ticketRatio" }
+    require(printRatio > 0f) { "printRatio must be above 0, was $printRatio" }
     require(zoom > 0f) { "zoom must be above 0, was $zoom" }
     if (items.isEmpty()) {
-        Box(modifier.background(background))
+        Box(modifier.background(DARK))
         return
     }
 
-    val scene = remember { HangerRailScene() }
+    val scene = remember { DarkroomScene() }
     // Keyed on the pictures rather than the list, so a host that builds its
     // list afresh each composition does not have them all cut again.
     val images = items.map { it.image }
-    val tickets = remember(images, ticketRatio) {
-        images.map { cardBitmap(it, ticketRatio, 0f) }.map { MipImage(it, it.width.toFloat()) }
+    val pictures = remember(images, printRatio) {
+        images.map { cardBitmap(it, printRatio, 0f) }.map { MipImage(it, it.width / (1f - 2f * BORDER)) }
     }
-    val edges = remember(images) { images.map(::edgeColor) }
-    val cover = remember(ticketRatio) { HangerCover(ticketRatio) }
+    val art = remember(printRatio) { SheetArt(printRatio) }
 
     val scrollEnabled by rememberUpdatedState(userScrollEnabled)
     val orbits by rememberUpdatedState(orbitEnabled)
+    val corded by rememberUpdatedState(lightCord)
     val onClick by rememberUpdatedState(onItemClick)
 
     // What the mouse is resting on, and where it is.
-    var hovered by remember { mutableIntStateOf(NO_HANGER) }
+    var hovered by remember { mutableIntStateOf(NO_PRINT) }
+    var overCord by remember { mutableStateOf(false) }
     var mouse by remember { mutableStateOf(Offset.Zero) }
 
     SideEffect {
         state.itemCount = items.size
-        state.slotCount = scene.hangersFor(items.size)
+        state.slotCount = scene.sheetsFor(items.size)
         state.swing = swing
         state.settle = settle
+        state.developSeconds = developSeconds
     }
 
     LaunchedEffect(state) {
@@ -150,20 +164,24 @@ fun HangerRailScroll(
         }
     }
 
-    Box(modifier.background(background).clipToBounds()) {
+    Box(modifier.background(DARK).clipToBounds()) {
         Canvas(
             Modifier
                 .fillMaxSize()
-                .pointerHoverIcon(if (hovered == NO_HANGER) PointerIcon.Default else PointerIcon.Hand)
+                .pointerHoverIcon(if (hovered == NO_PRINT && !overCord) PointerIcon.Default else PointerIcon.Hand)
                 .pointerInput(state, scene) {
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
-                        hovered = NO_HANGER
+                        hovered = NO_PRINT
+                        if (corded && scene.onCord(down.position.x, down.position.y, CORD_SLACK.toPx())) {
+                            pullCord(down, state)
+                            return@awaitEachGesture
+                        }
                         val held = scene.hit(down.position.x, down.position.y)
-                        val pulls = held != NO_HANGER || !orbits
-                        // Clear of the tickets with no orbit to make, the rail
+                        val pulls = held != NO_PRINT || !orbits
+                        // Clear of the prints with no orbit to make, the wheel
                         // goes as if it were pulled by the front of it.
-                        val by = if (held != NO_HANGER) held else wrapHanger(state.currentSlot, state.slotCount)
+                        val by = if (held != NO_PRINT) held else wrapPrint(state.currentSlot, state.slotCount)
                         val allowed = if (pulls) scrollEnabled else true
                         var last = down.position
                         var travel = 0f
@@ -194,7 +212,7 @@ fun HangerRailScroll(
                         }
                         if (started) {
                             if (pulls) state.onDragEnd(seconds) else state.onOrbitEnd(seconds)
-                        } else if (travel <= TAP_SLOP && held != NO_HANGER) {
+                        } else if (travel <= TAP_SLOP && held != NO_PRINT) {
                             val click = onClick
                             when {
                                 click != null -> click(held % state.itemCount)
@@ -211,43 +229,70 @@ fun HangerRailScroll(
                             when (event.type) {
                                 PointerEventType.Scroll -> {
                                     if (!scrollEnabled) continue
-                                    // A trackpad sends either axis; the rail takes the longer.
+                                    // A trackpad sends either axis; the wheel takes the longer.
                                     val d = change.scrollDelta
                                     val scroll = if (abs(d.x) > abs(d.y)) d.x else d.y
                                     if (scroll == 0f) continue
                                     state.push(scroll / wheelNotch * NOTCH)
-                                    hovered = NO_HANGER
+                                    hovered = NO_PRINT
                                     event.changes.forEach { it.consume() }
                                 }
                                 PointerEventType.Move, PointerEventType.Enter -> {
                                     if (change.type != PointerType.Mouse || change.pressed) continue
-                                    mouse = change.position
-                                    hovered = scene.hit(change.position.x, change.position.y)
+                                    val at = change.position
+                                    mouse = at
+                                    overCord = corded && scene.onCord(at.x, at.y, CORD_SLACK.toPx())
+                                    hovered = if (overCord) NO_PRINT else scene.hit(at.x, at.y)
                                 }
-                                PointerEventType.Exit -> hovered = NO_HANGER
+                                PointerEventType.Exit -> {
+                                    hovered = NO_PRINT
+                                    overCord = false
+                                }
                             }
                         }
                     }
                 },
         ) {
-            state.tick // read, so the rail repaints every frame
+            state.tick // read, so the wheel repaints every frame
             if (size.width <= 0f || size.height <= 0f) return@Canvas
-            scene.fit(size.width, size.height, state, zoom, ticketRatio)
-            scene.draw(this, state, tickets, edges, cover, background, shadowColor)
+            scene.fit(size.width, size.height, state, zoom, printRatio)
+            scene.draw(this, state, pictures, art, lightCord)
         }
 
-        // A ticket on the move has left the mouse behind.
-        val title = if (hovered == NO_HANGER || state.isScrollInProgress) "" else items[hovered % items.size].title
+        // A print on the move has left the mouse behind.
+        val title = if (hovered == NO_PRINT || state.isScrollInProgress) "" else items[hovered % items.size].title
         if (title.isNotEmpty()) HoverTag(title) { mouse }
     }
 }
 
-/** The colour of a ticket's paper, for when it is seen from its edge. */
-private fun edgeColor(image: ImageBitmap): Color {
-    val x = (image.width / 2).coerceAtLeast(0)
-    val y = (image.height / 60).coerceAtMost(image.height - 1)
-    return image.toPixelMap(x, y, 1, 1)[0, 0]
+/** Follows a finger that has hold of the cord. Letting go of it, pulled or only tapped, switches the light. */
+private suspend fun AwaitPointerEventScope.pullCord(down: PointerInputChange, state: DarkroomScrollState) {
+    val travel = CORD_TRAVEL.dp.toPx()
+    var moved = 0f
+    state.onCordHold()
+    var pulled = 0f
+    var switches = false
+    while (true) {
+        val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+        if (!change.pressed) {
+            switches = pulled > CORD_CLICK || moved <= TAP_SLOP
+            break
+        }
+        val by = change.position - down.position
+        moved = max(moved, abs(by.x) + abs(by.y))
+        pulled = by.y / travel
+        state.onCord(pulled, by.x / (travel * 5f))
+        change.consume()
+    }
+    state.onCordRelease()
+    if (switches) state.toggleLight()
 }
+
+/** How near the cord a finger has to be to have hold of it. */
+private val CORD_SLACK = 24.dp
+
+/** What is there before there are any prints: a room with the door shut. */
+private val DARK = Color(0xFF170303)
 
 /** What the mouse is on, said beside it. */
 @Composable
@@ -260,7 +305,7 @@ private fun HoverTag(text: String, at: () -> Offset) {
                 translationX = at().x + 12.dp.toPx()
                 translationY = at().y + 14.dp.toPx()
             }
-            .background(Color(0xFF15161A), RoundedCornerShape(5.dp))
+            .background(Color(0xE6140303), RoundedCornerShape(5.dp))
             .padding(horizontal = 8.dp, vertical = 4.dp),
     )
 }

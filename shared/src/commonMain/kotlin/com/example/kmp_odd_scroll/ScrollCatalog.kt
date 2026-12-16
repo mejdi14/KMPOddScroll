@@ -4,10 +4,10 @@ import androidx.compose.runtime.Composable
 import com.example.kmp_odd_scroll.demos.CardSphereDemoScreen
 import com.example.kmp_odd_scroll.demos.CartwheelDemoScreen
 import com.example.kmp_odd_scroll.demos.CdRackDemoScreen
+import com.example.kmp_odd_scroll.demos.DarkroomDemoScreen
 import com.example.kmp_odd_scroll.demos.EdgeDistortionDemoScreen
 import com.example.kmp_odd_scroll.demos.FlexCarouselDemoScreen
 import com.example.kmp_odd_scroll.demos.GalleryWallDemoScreen
-import com.example.kmp_odd_scroll.demos.HangerRailDemoScreen
 import com.example.kmp_odd_scroll.demos.InfiniteMenuDemoScreen
 import com.example.kmp_odd_scroll.demos.InfiniteSpiralDemoScreen
 import com.example.kmp_odd_scroll.demos.LiftStackDemoScreen
@@ -112,13 +112,13 @@ private val allScrollDemos: List<ScrollDemo> = listOf(
         screen = { GalleryWallDemoScreen() },
     ),
     ScrollDemo(
-        route = "hanger_rail",
+        route = "darkroom",
         category = "Suspended",
-        title = "Hanger Rail",
-        subtitle = "Work orders in clear bags, swinging round a dry cleaner's rail you can walk around",
+        title = "Darkroom",
+        subtitle = "Photographs pegged to a turning wheel, developing under a red light as they come to the front",
         tech = "Projective transforms",
         ready = true,
-        screen = { HangerRailDemoScreen() },
+        screen = { DarkroomDemoScreen() },
     ),
     ScrollDemo(
         route = "terrace",

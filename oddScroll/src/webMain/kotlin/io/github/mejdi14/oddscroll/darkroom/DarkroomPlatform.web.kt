@@ -1,4 +1,4 @@
-package io.github.mejdi14.oddscroll.hangerrail
+package io.github.mejdi14.oddscroll.darkroom
 
 /** A browser gives the wheel in pixels, about a hundred to a notch. */
 internal actual val wheelNotch: Float = 100f
