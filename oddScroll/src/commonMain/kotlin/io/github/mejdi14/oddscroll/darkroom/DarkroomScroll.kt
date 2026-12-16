@@ -18,6 +18,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -38,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.mejdi14.oddscroll.internal.cardBitmap
 import io.github.mejdi14.oddscroll.internal.clamped
+import kotlinx.coroutines.flow.first
 import kotlin.math.abs
 import kotlin.math.max
 
@@ -118,6 +120,47 @@ fun DarkroomScroll(
     userScrollEnabled: Boolean = true,
     onItemClick: ((index: Int) -> Unit)? = null,
     state: DarkroomScrollState = rememberDarkroomScrollState(),
+) = DarkroomWheel(
+    items, modifier, printRatio, developSeconds, zoom, swing, settle, lightCord,
+    orbitEnabled, userScrollEnabled, onItemClick, state, null, emptyList(),
+)
+
+/**
+ * Suspends the wheel in front of a photograph of a studio. [backdrop] should be
+ * lit red with the lamp at the top centre. The camera stays put, so dragging
+ * anywhere turns the wheel. The cord switches to a neutral inspection light.
+ * [initialDevelopment] sets each print's initial exposure (0 to 1) the first
+ * time the wheel is hung. The second pull always gives a fresh roll.
+ */
+@Composable
+fun DarkroomScroll(
+    items: List<DarkroomItem>,
+    backdrop: ImageBitmap,
+    modifier: Modifier = Modifier,
+    initialDevelopment: List<Float> = emptyList(),
+    state: DarkroomScrollState = rememberDarkroomScrollState(),
+) = DarkroomWheel(
+    items, modifier, printRatio = 0.8f, developSeconds = 2.6f, zoom = 1f, swing = 0.5f,
+    settle = true, lightCord = true, orbitEnabled = false, userScrollEnabled = true,
+    onItemClick = null, state = state, backdrop = backdrop, initialDevelopment = initialDevelopment,
+)
+
+@Composable
+private fun DarkroomWheel(
+    items: List<DarkroomItem>,
+    modifier: Modifier,
+    printRatio: Float,
+    developSeconds: Float,
+    zoom: Float,
+    swing: Float,
+    settle: Boolean,
+    lightCord: Boolean,
+    orbitEnabled: Boolean,
+    userScrollEnabled: Boolean,
+    onItemClick: ((Int) -> Unit)?,
+    state: DarkroomScrollState,
+    backdrop: ImageBitmap?,
+    initialDevelopment: List<Float>,
 ) {
     require(printRatio > 0f) { "printRatio must be above 0, was $printRatio" }
     require(zoom > 0f) { "zoom must be above 0, was $zoom" }
@@ -126,12 +169,15 @@ fun DarkroomScroll(
         return
     }
 
-    val scene = remember { DarkroomScene() }
+    val scene = remember(backdrop) { DarkroomScene(backdrop?.let { Studio(it) }) }
     // Keyed on the pictures rather than the list, so a host that builds its
     // list afresh each composition does not have them all cut again.
     val images = items.map { it.image }
     val pictures = remember(images, printRatio) {
-        images.map { cardBitmap(it, printRatio, 0f) }.map { MipImage(it, it.width / (1f - 2f * BORDER)) }
+        images.map { image ->
+            val bitmap = cardBitmap(image, printRatio, 0f)
+            MipImage(bitmap, bitmap.width / (1f - 2f * BORDER))
+        }
     }
     val art = remember(printRatio) { SheetArt(printRatio) }
 
@@ -147,7 +193,7 @@ fun DarkroomScroll(
 
     SideEffect {
         state.itemCount = items.size
-        state.slotCount = scene.sheetsFor(items.size)
+        state.hang(scene.sheetsFor(items.size), initialDevelopment, backdrop != null)
         state.swing = swing
         state.settle = settle
         state.developSeconds = developSeconds
@@ -156,6 +202,10 @@ fun DarkroomScroll(
     LaunchedEffect(state) {
         var previous = 0L
         while (true) {
+            if (state.atRest) {
+                snapshotFlow { state.atRest }.first { !it }
+                previous = 0L
+            }
             withFrameNanos { now ->
                 val deltaMs = if (previous == 0L) 16.67f else (now - previous) / 1_000_000f
                 previous = now
@@ -186,11 +236,12 @@ fun DarkroomScroll(
                         var last = down.position
                         var travel = 0f
                         var started = false
-                        var seconds = down.uptimeMillis / 1000f
+                        // Relative timestamps keep sub-frame precision even on long-running devices.
+                        var seconds = 0f
                         while (true) {
                             val event = awaitPointerEvent()
                             val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                            seconds = change.uptimeMillis / 1000f
+                            seconds = (change.uptimeMillis - down.uptimeMillis) / 1000f
                             if (!change.pressed) break
                             val move = change.position - last
                             last = change.position
@@ -198,7 +249,7 @@ fun DarkroomScroll(
                             if (travel <= TAP_SLOP || !allowed) continue
                             if (!started) {
                                 started = true
-                                if (pulls) state.onDragStart(seconds) else state.onOrbitStart(seconds)
+                                if (pulls) state.onDragStart(0f) else state.onOrbitStart(0f)
                             }
                             if (pulls) {
                                 state.onDrag(scene.dragged(by, state.position, move.x, move.y), seconds)

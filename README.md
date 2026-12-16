@@ -93,6 +93,27 @@ The rack draws every case once before it can be used; `state.loaded` runs from
 
 ## Darkroom
 
+The demo opens in **Midnight Darkroom**, a photographic studio with a fixed
+camera and a dry workbench. Drag anywhere to turn the wheel, flick it or tap
+a photograph to bring it under the lamp. The centre print develops as the
+wheel settles. Pull the cord to inspect the roll in white light. Prints below
+80% development go dark. Pull again to start a fresh roll.
+
+```kotlin
+DarkroomScroll(
+    items = prints,
+    backdrop = studioPhoto,
+    initialDevelopment = listOf(1f, 0.12f),
+    modifier = Modifier.fillMaxSize(),
+)
+```
+
+Use a red-lit `ImageBitmap` with the lamp at the top centre for `backdrop`.
+`initialDevelopment` sets the starting exposure of each print from 0 to 1.
+Omitted entries start blank.
+
+### Free camera
+
 Photographs pegged round a wheel, over a round bath, under a red safelight.
 Every sheet starts out blank: stop and the ones facing you come up, darkest
 tones first; spin the wheel and they go by still white. Pull a print, flick it

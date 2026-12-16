@@ -101,7 +101,7 @@ private const val NOT_DRAWN = Float.MAX_VALUE
  * twice at most: its far side, whole, then the hub, then its near one. That is
  * the only sorting the scene needs.
  */
-internal class DarkroomScene {
+internal class DarkroomScene(private val studio: Studio? = null) {
     private var width = -1f
     private var height = -1f
     private var zoom = 1f
@@ -160,6 +160,9 @@ internal class DarkroomScene {
     private val lamp by lazy { paintLamp().finished() }
     private val lampLit by lazy { paintLampLit().finished() }
     private val knob by lazy { paintKnob().finished() }
+    private val knobGlow = Brush.radialGradient(
+        listOf(Color(0x66FFD9A0), Color(0x1CFFB080), Color(0x00FF9060)), Offset.Zero, KNOB_H.toFloat(),
+    )
 
     private val drops = Array(DROPS) { Drop() }
     private val random = Random(5)
@@ -184,19 +187,22 @@ internal class DarkroomScene {
      * after it, each lifted to white until its turn. The last stage is the
      * picture itself.
      */
+    private val stageCount = if (studio == null) STAGES else 128
     private val coloured = stages(red = false)
 
     /** The same by the safelight, which has nothing but red in it to show a picture with. */
-    private val reddened = stages(red = true)
+    private val reddened = if (studio == null) stages(red = true) else coloured
 
-    private fun stages(red: Boolean) = Array(STAGES) {
-        val lift = 255f * (1f - it / (STAGES - 1f))
-        val own = if (red) 0.15f else 1f
-        val of = 1f - own
-        if (it == STAGES - 1 && !red) null else ColorFilter.colorMatrix(
+    private fun stages(red: Boolean) = Array(stageCount) {
+        val exposure = it / (stageCount - 1f)
+        val lift = 255f * (1f - exposure)
+        val gain = if (studio == null) 1f else exposure
+        val own = if (red) 0.15f else gain
+        val of = gain - own
+        if (it == stageCount - 1 && !red) null else ColorFilter.colorMatrix(
             ColorMatrix(
                 floatArrayOf(
-                    1f, 0f, 0f, 0f, lift,
+                    gain, 0f, 0f, 0f, lift,
                     of, own, 0f, 0f, lift,
                     of, 0f, own, 0f, lift,
                     0f, 0f, 0f, 1f, 0f,
@@ -229,6 +235,18 @@ internal class DarkroomScene {
         }
         // More prints make a wider wheel, not a tighter one.
         apart = 2f * PI.toFloat() / count
+        if (studio != null) {
+            studio.fit(w, h, count)
+            // A level camera above the hub, shifted down the frame. The hoop,
+            // the hanging prints and their hit quads share the same projection.
+            radius = studio.radius / studio.unit
+            ez = radius / studio.perspective
+            ey = studio.rise / (studio.perspective * studio.unit)
+            focal = ez * studio.unit
+            cx = w / 2f
+            cy = studio.hubY - studio.rise / studio.perspective
+            return
+        }
         radius = count * PITCH / (2f * PI.toFloat())
         bath = radius + BATH_OVER
 
@@ -528,6 +546,11 @@ internal class DarkroomScene {
 
     /** The spokes on one side of the hub, and the line slung between their ends. */
     private fun DrawScope.drawWheel(near: Boolean, position: Float) {
+        if (studio != null) studio.drawWheel(this, near, position, slots) else drawSpokes(near, position)
+        drawLines(near, position)
+    }
+
+    private fun DrawScope.drawSpokes(near: Boolean, position: Float) {
         for (slot in 0 until slots) {
             val a = (slot + 0.5f - position % slots) * apart
             val s = sin(a)
@@ -546,19 +569,24 @@ internal class DarkroomScene {
         }
         drawRods()
         drawMesh(if (near) nearHoop else farHoop)
+    }
+
+    private fun DrawScope.drawLines(near: Boolean, position: Float) {
+        val eyelet = if (studio != null) -0.03f else EYELET
         for (slot in 0 until slots) {
             val sheet = sheets[slot]
             if (sheet.near != near) continue
             val a = (slot - position % slots) * apart
-            var whole = node(0, radius * sin(a - apart / 2f), EYELET, radius * cos(a - apart / 2f), LINE_R)
+            var whole = node(0, radius * sin(a - apart / 2f), eyelet, radius * cos(a - apart / 2f), LINE_R)
             sheet.place(-PEG_AT, 0f, 0f)
             whole = node(1, sheet.x, sheet.y, sheet.z, LINE_R) && whole
             sheet.place(PEG_AT, 0f, 0f)
             whole = node(2, sheet.x, sheet.y, sheet.z, LINE_R) && whole
-            whole = node(3, radius * sin(a + apart / 2f), EYELET, radius * cos(a + apart / 2f), LINE_R) && whole
-            if (whole) rod(4, COTTON)
+            whole = node(3, radius * sin(a + apart / 2f), eyelet, radius * cos(a + apart / 2f), LINE_R) && whole
+            if (!whole) continue
+            if (studio != null) studio.thread(this, xs, ys, halves, near) else rod(4, COTTON)
         }
-        drawRods()
+        if (studio == null) drawRods()
     }
 
     // --- the sheets --------------------------------------------------------------------
@@ -597,13 +625,14 @@ internal class DarkroomScene {
 
     private fun hang(state: DarkroomScrollState) {
         val position = state.position
-        val line = radius * cos(apart / 2f)
+        val line = if (studio != null) radius else radius * cos(apart / 2f)
         for (slot in 0 until slots) {
             val sheet = sheets[slot]
             val a = (slot - position % slots) * apart
             sheet.hx = line * sin(a)
             sheet.hz = line * cos(a)
-            sheet.hy = EYELET - SAG + state.bob(slot)
+            sheet.hy = state.bob(slot) + if (studio == null) EYELET - SAG else
+                -0.144f - max(0f, -cos(a)) * 0.44f
             // Along the wheel, square to the way out from its middle.
             sheet.ax = cos(a)
             sheet.az = -sin(a)
@@ -666,8 +695,11 @@ internal class DarkroomScene {
         return greys[(lit * lerp(1f, 0.11f, fog) * (GREYS - 1)).roundToInt().coerceIn(0, GREYS - 1)]
     }
 
-    private fun stage(state: DarkroomScrollState, slot: Int): Int =
-        (state.developedAt(slot).clamped(0f, 1f) * (STAGES - 1)).roundToInt()
+    private fun stage(state: DarkroomScrollState, slot: Int): Int {
+        val amount = state.developedAt(slot)
+        val exposure = if (studio == null) amount.clamped(0f, 1f) else smoothstep(0.18f, 0.98f, amount)
+        return (exposure * (stageCount - 1)).roundToInt()
+    }
 
     private fun tint(state: DarkroomScrollState, stage: Int): ColorFilter? =
         (if (state.whiteness > 0.5f) coloured else reddened)[stage]
@@ -682,14 +714,18 @@ internal class DarkroomScene {
         val size = scale * max(abs(square), 0.45f)
         val foot = sheetFoot
         val fog = state.fogAt(slot)
-        val grey = grey(sheet, square, fog)
+        val shade = studio?.shade(sheet.ax, fog) ?: grey(sheet, square, fog)
 
         // Prints hang in pairs, back to back, so there is one to see whichever
         // side is seen, and it reads the right way round.
         if (place(sheet, -0.5f * flip, 0.5f * flip, SHEET_TOP, foot)) {
             corners.copyInto(quads, slot * 8)
             depths[slot] = sheet.depth
-            drawImageOn(corners, art.paper.at(size), grey)
+            drawImageOn(corners, art.paper.at(size), shade)
+            if (studio != null && state.developedAt(slot) < 0.35f && state.whiteness < 1f) {
+                val ink = (1f - smoothstep(0.22f, 0.35f, state.developedAt(slot))) * (1f - state.whiteness)
+                drawImageOn(corners, studio.marks, shade, ink)
+            }
             val stage = stage(state, slot)
             if (stage > 0) {
                 val inside = 0.5f - BORDER
@@ -712,11 +748,11 @@ internal class DarkroomScene {
         val shine = 0.08f + 0.6f * smoothstep(0.3f, 1f, abs(sin(2.2f * atan2(sheet.az, sheet.ax) - 2.2f * yaw + 1.1f + sheet.flareS * 2.4f)))
         val wet = shine * smoothstep(0.2f, 0.6f, abs(square)) * (1f - 0.8f * fog)
         if (wet > 0.02f && scale > 60f && place(sheet, -0.5f * flip, 0.5f * flip, SHEET_TOP, foot)) {
-            drawImageOn(corners, art.gloss.at(size), null, wet)
+            drawImageOn(corners, art.gloss.at(size), if (studio != null) shade else null, wet)
         }
 
         // A peg is as thick from the side as it is from the front.
-        if (abs(square) < 0.6f) {
+        if (studio == null && abs(square) < 0.6f) {
             for (side in -1..1 step 2) {
                 sheet.place(PEG_AT * side, 0.14f, 0f)
                 if (!node(0, sheet.x, sheet.y, sheet.z, 0.02f)) continue
@@ -729,7 +765,7 @@ internal class DarkroomScene {
             drawRods()
         }
         if (abs(square) > 0.12f && place(sheet, -0.5f * flip, 0.5f * flip, PEG_TOP, PEG_FOOT)) {
-            drawImageOn(corners, art.pegs.at(size), null)
+            drawImageOn(corners, art.pegs.at(size), studio?.shade(sheet.ax, 0f))
         }
     }
 
@@ -935,8 +971,11 @@ internal class DarkroomScene {
 
     private fun DrawScope.drawCord(state: DarkroomScrollState) {
         val white = state.whiteness
-        cordX = width - (width * 0.13f).clamped(40.dp.toPx(), 120.dp.toPx())
-        val long = (height * 0.19f).clamped(92.dp.toPx(), 190.dp.toPx()) + state.cordPull * CORD_TRAVEL.dp.toPx()
+        cordX = width - if (studio == null) (width * 0.13f).clamped(40.dp.toPx(), 120.dp.toPx())
+            else (width * 0.056f).clamped(40.dp.toPx(), 96.dp.toPx())
+        val rest = if (studio == null) (height * 0.19f).clamped(92.dp.toPx(), 190.dp.toPx())
+            else (height * (if (width < height) 0.175f else 0.22f)) + 14.dp.toPx()
+        val long = rest + state.cordPull * CORD_TRAVEL.dp.toPx()
         val from = Offset(cordX, -14.dp.toPx())
         knobX = cordX + sin(state.cordSway) * long
         knobY = from.y + cos(state.cordSway) * long
@@ -949,9 +988,12 @@ internal class DarkroomScene {
         drawLine(lerp(Color(0xFF2A0605), Color(0xFF6D6653), white), from + Offset(0.8.dp.toPx(), 0f), top + Offset(0.8.dp.toPx(), 0f), 2.4.dp.toPx())
         drawLine(lerp(Color(0xFFD9604A), Color(0xFFF2EBD8), white), from, top, 1.3.dp.toPx())
         val at = Offset(knobX, knobY)
-        if (white < 1f) drawCircle(
-            Brush.radialGradient(listOf(Color(0x66FFD9A0), Color(0x1CFFB080), Color(0x00FF9060)), at, high), high, at, alpha = 1f - white,
-        )
+        if (white < 1f) withTransform({
+            translate(at.x, at.y)
+            scale(high / KNOB_H, high / KNOB_H, Offset.Zero)
+        }) {
+            drawCircle(knobGlow, KNOB_H.toFloat(), Offset.Zero, alpha = 1f - white)
+        }
         withTransform({
             rotate(-state.cordSway * 180f / PI.toFloat(), at)
             translate(knobX - wide / 2f, knobY - high / 2f)
@@ -971,6 +1013,21 @@ internal class DarkroomScene {
         scope: DrawScope, state: DarkroomScrollState, pictures: List<MipImage>, art: SheetArt, cord: Boolean,
     ) = with(scope) {
         hang(state)
+        if (studio == null) drawBath(state, pictures, art) else studio.drawRoom(this, state.whiteness)
+        for (side in 0..1) {
+            val near = side == 1
+            if (near && studio == null) drawLamp(lamp, 1f, BlendMode.SrcOver)
+            drawWheel(near, state.position)
+            for (slot in order) if (sheets[slot].near == near) drawSheet(state, slot, pictures[slot % pictures.size], art)
+        }
+        if (studio == null) {
+            drawDrops()
+            drawLight(state.whiteness)
+        }
+        if (cord) drawCord(state)
+    }
+
+    private fun DrawScope.drawBath(state: DarkroomScrollState, pictures: List<MipImage>, art: SheetArt) {
         drip(state)
         drawRoom(state.whiteness)
         drawLiquid(state, pictures, art)
@@ -982,15 +1039,6 @@ internal class DarkroomScene {
             rod(2, STEEL)
             drawRods()
         }
-        for (side in 0..1) {
-            val near = side == 1
-            if (near) drawLamp(lamp, 1f, BlendMode.SrcOver)
-            drawWheel(near, state.position)
-            for (slot in order) if (sheets[slot].near == near) drawSheet(state, slot, pictures[slot % pictures.size], art)
-        }
-        drawDrops()
-        drawLight(state.whiteness)
-        if (cord) drawCord(state)
     }
 
     private fun DrawScope.drawImageOn(
@@ -1039,6 +1087,7 @@ internal class DarkroomScene {
      * goes the other way across the screen.
      */
     fun dragged(slot: Int, position: Float, dx: Float, dy: Float): Float {
+        if (studio != null) return -dx * (1f - studio.perspective) / (studio.radius * apart)
         val a = (slot - position % slots) * apart
         val e = 0.05f * apart
         if (project(radius * sin(a - e), -0.8f, radius * cos(a - e)) < NEAR) return 0f

@@ -105,21 +105,37 @@ class DarkroomScrollState internal constructor(initialIndex: Int = 0) {
     /** How many items the host gave, and how many sheets the wheel carries. */
     internal var itemCount = 1
     internal var slotCount = 1
-        set(value) {
-            if (field == value && flare.size == value) return
-            // Where the eye stands is an angle, and that is now another count of prints.
-            val facing = front
-            field = value
-            position = facing - round
-            flare = FloatArray(value)
-            flareRate = FloatArray(value)
-            lean = FloatArray(value)
-            leanRate = FloatArray(value)
-            bob = FloatArray(value)
-            bobRate = FloatArray(value)
-            developed = FloatArray(value)
-            fog = FloatArray(value)
+        private set
+    private var studio = false
+    private var wheelTimeout = 0f
+    internal var atRest by mutableStateOf(false)
+        private set
+
+    internal fun hang(count: Int, initial: List<Float>, fixedCamera: Boolean) {
+        if (slotCount == count && studio == fixedCamera) return
+        val facing = front
+        studio = fixedCamera
+        if (studio) {
+            yaw = START_YAW
+            pitch = START_PITCH
+            yawRate = 0f
+            pitchRate = 0f
+            viewTarget = false
+            orbiting = false
         }
+        atRest = false
+        slotCount = count
+        position = facing - round
+        drawnAt = position
+        flare = FloatArray(count)
+        flareRate = FloatArray(count)
+        lean = FloatArray(count)
+        leanRate = FloatArray(count)
+        bob = FloatArray(count)
+        bobRate = FloatArray(count)
+        developed = FloatArray(count) { initial.getOrNull(it % itemCount)?.coerceIn(0f, 1f) ?: 0f }
+        fog = FloatArray(count)
+    }
 
     /** Multiplies the swing; set by the style from its parameter. */
     internal var swing = 1f
@@ -213,11 +229,11 @@ class DarkroomScrollState internal constructor(initialIndex: Int = 0) {
 
     /** How far the foot of sheet [slot] is thrown out from the wheel, in radians. */
     internal fun flare(slot: Int): Float =
-        flare[slot] + 1.6f * STIR * swing * sin(clock * (0.9f + 0.11f * (slot % 5)) + slot * 2.4f)
+        if (studio) flare[slot] else flare[slot] + 1.6f * STIR * swing * sin(clock * (0.9f + 0.11f * (slot % 5)) + slot * 2.4f)
 
     /** How far sheet [slot] leans along the line, in radians. */
     internal fun lean(slot: Int): Float =
-        lean[slot] + 0.5f * STIR * swing * sin(clock * (1.1f + 0.13f * (slot % 4)) + slot * 1.7f)
+        if (studio) lean[slot] else lean[slot] + 0.5f * STIR * swing * sin(clock * (1.1f + 0.13f * (slot % 4)) + slot * 1.7f)
 
     /** How far the line has sprung from where it hangs at sheet [slot], in print widths. */
     internal fun bob(slot: Int): Float = bob[slot]
@@ -249,6 +265,7 @@ class DarkroomScrollState internal constructor(initialIndex: Int = 0) {
      * hangs fresh ones all round.
      */
     fun toggleLight() {
+        atRest = false
         isLightOn = !isLightOn
         sinceSwitch = 0f
         // Switched without a pull, the cord still gives a tug.
@@ -257,6 +274,7 @@ class DarkroomScrollState internal constructor(initialIndex: Int = 0) {
     }
 
     internal fun onCordHold() {
+        atRest = false
         cordHeld = true
         cordPullRate = 0f
         cordSwayRate = 0f
@@ -289,6 +307,7 @@ class DarkroomScrollState internal constructor(initialIndex: Int = 0) {
     /** Puts item [index] at the front at once. */
     fun scrollTo(index: Int) {
         if (dragging) return
+        atRest = false
         position = nearest(index) - round
         drawnAt = position
         frontIndex = front.roundToInt()
@@ -300,6 +319,7 @@ class DarkroomScrollState internal constructor(initialIndex: Int = 0) {
 
     /** Moves the eye round the wheel by [yaw] and up by [pitch], in radians. */
     fun orbitBy(yaw: Float, pitch: Float = 0f) {
+        if (studio) return
         viewTarget = false
         this.yaw += yaw
         this.pitch = (this.pitch + pitch).clamped(MIN_PITCH, MAX_PITCH)
@@ -307,6 +327,7 @@ class DarkroomScrollState internal constructor(initialIndex: Int = 0) {
 
     /** Brings the eye back round to where it started. */
     fun resetView() {
+        if (studio) return
         // The short way: a room gone round twice should not be unwound twice.
         val turn = 2f * PI.toFloat()
         val by = ((yaw - START_YAW) / turn).roundToInt()
@@ -333,6 +354,8 @@ class DarkroomScrollState internal constructor(initialIndex: Int = 0) {
     }
 
     private fun travelTo(slot: Int) {
+        atRest = false
+        wheelTimeout = 0f
         target = slot.toFloat()
         moving = true
     }
@@ -340,12 +363,22 @@ class DarkroomScrollState internal constructor(initialIndex: Int = 0) {
     /** A turn of the wheel: [by] is prints it will have coasted. */
     internal fun push(by: Float) {
         if (dragging) return
+        if (studio) {
+            atRest = false
+            // Accumulate trackpad fractions, then snap once at the end of the gesture.
+            val from = if (target.isNaN()) front else target
+            target = (from + by).coerceIn(front - 3f, front + 3f)
+            wheelTimeout = 0.11f
+            moving = true
+            return
+        }
         target = Float.NaN
         velocity = (velocity + by / COAST_SECONDS).clamped(-MAX_SPEED, MAX_SPEED)
         moving = true
     }
 
     internal fun onDragStart(seconds: Float) {
+        atRest = false
         dragging = true
         moving = false
         target = Float.NaN
@@ -364,6 +397,7 @@ class DarkroomScrollState internal constructor(initialIndex: Int = 0) {
         if (!dragging) return
         dragging = false
         velocity = parting(of, seconds).clamped(-MAX_SPEED, MAX_SPEED)
+        if (studio) travelTo((front + velocity * 0.19f).roundToInt())
         moving = true
     }
 
@@ -401,12 +435,30 @@ class DarkroomScrollState internal constructor(initialIndex: Int = 0) {
         developSheets(dt)
         swingCord(dt)
         tick++
+        if (studio && settled()) atRest = true
+    }
+
+    // The fixed set has no ambient drips or breeze. Stop requesting frames
+    // when the print is complete and the springs have died down.
+    private fun settled(): Boolean {
+        if (dragging || moving || cordHeld || sinceSwitch < FRESH_SECONDS) return false
+        if (!isLightOn && developedAt(wrapPrint(currentSlot, slotCount)) < 1f) return false
+        if (abs(cordSway) + abs(cordPull) > 0.001f || abs(cordSwayRate) + abs(cordPullRate) > 0.006f) return false
+        for (i in flare.indices) {
+            if (abs(flare[i]) + abs(lean[i]) + abs(bob[i]) > 0.001f) return false
+            if (abs(flareRate[i]) + abs(leanRate[i]) + abs(bobRate[i]) > 0.01f) return false
+        }
+        return true
     }
 
     private fun turnWheel(dt: Float) {
+        if (studio && !target.isNaN()) {
+            settleStudio(dt)
+            return
+        }
         velocity = when {
             // Read off the wheel itself, so a finger held still stills it.
-            dragging -> lerp(velocity, (position - drawnAt) / dt, 0.35f).clamped(-MAX_SPEED, MAX_SPEED)
+            dragging -> lerp(velocity, (position - drawnAt) / dt, 1f - exp(-26f * dt)).clamped(-MAX_SPEED, MAX_SPEED)
             !target.isNaN() -> {
                 // Critically damped, so it arrives without running past.
                 val pull = TRAVEL_RATE * TRAVEL_RATE * (target - front) - 2f * TRAVEL_RATE * velocity
@@ -437,6 +489,27 @@ class DarkroomScrollState internal constructor(initialIndex: Int = 0) {
         if (at != frontIndex) frontIndex = at
     }
 
+    /** Closed-form critically damped spring, in prints. No integration error at uneven frame times. */
+    private fun settleStudio(dt: Float) {
+        if (wheelTimeout > 0f) {
+            wheelTimeout -= dt
+            if (wheelTimeout <= 0f) target = target.roundToInt().toFloat()
+        }
+        val error = front - target
+        val decay = exp(-10f * dt)
+        val b = velocity + 10f * error
+        position = target - round + (error + b * dt) * decay
+        velocity = (velocity - 10f * b * dt) * decay
+        if (wheelTimeout <= 0f && abs(target - front) < 0.0008f && abs(velocity) < STILL) {
+            position = target - round
+            velocity = 0f
+            target = Float.NaN
+            moving = false
+        }
+        drawnAt = position
+        frontIndex = currentSlot
+    }
+
     private fun swingSheets(dt: Float) {
         val jolt = (velocity - drawnVelocity).clamped(-1.2f, 1.2f)
         drawnVelocity = velocity
@@ -460,6 +533,11 @@ class DarkroomScrollState internal constructor(initialIndex: Int = 0) {
 
     private fun switchLight(dt: Float) {
         sinceSwitch += dt
+        if (studio) {
+            val step = dt / 0.32f
+            whiteness = if (isLightOn) min(1f, whiteness + step) else max(0f, whiteness - step)
+            return
+        }
         whiteness = if (isLightOn) {
             // An old tube: it catches twice before it stays lit.
             val t = sinceSwitch
@@ -477,6 +555,22 @@ class DarkroomScrollState internal constructor(initialIndex: Int = 0) {
     }
 
     private fun developSheets(dt: Float) {
+        if (studio) {
+            if (isLightOn) {
+                for (i in developed.indices) {
+                    if (developed[i] < 0.8f) fog[i] = whiteness
+                }
+            } else if (sinceSwitch < FRESH_SECONDS) {
+                for (i in developed.indices) {
+                    fog[i] = min(fog[i], whiteness)
+                    developed[i] = max(0f, developed[i] - dt / 0.32f)
+                }
+            } else if (!dragging && abs(front - currentSlot) < 0.1f && abs(velocity) < DEVELOP_SPEED) {
+                val i = wrapPrint(currentSlot, slotCount)
+                developed[i] = min(1f, developed[i] + dt / developSeconds)
+            }
+            return
+        }
         val slots = developed.size
         val pace = if (developSeconds <= 0f) 0f else
             dt / developSeconds / (1f + (velocity / DEVELOP_SPEED) * (velocity / DEVELOP_SPEED))
