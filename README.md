@@ -210,7 +210,9 @@ For iOS, open [`iosApp`](./iosApp) in Xcode.
 
 `oddScroll` goes out as `io.github.mejdi14:kmp-odd-scroll`; the version is in
 [`oddScroll/build.gradle.kts`](./oddScroll/build.gradle.kts). The Maven Central
-login and the signing key are read from `~/.gradle/gradle.properties`.
+login and the signing key are read from `~/.gradle/gradle.properties`, never from
+this repository; [`scripts/setup-publishing.sh`](./scripts/setup-publishing.sh)
+makes the key and puts both there.
 
 ```bash
 ./gradlew :oddScroll:publishToMavenLocal      # to this machine, no key needed
