@@ -221,6 +221,8 @@ makes the key and puts both there.
 
 ## Credits
 
+The Midnight Darkroom demo room and roll images were created with OpenAI image generation for this project. The 1940s case is fictional.
+
 Flex Carousel's paintings are museum scans from [Unsplash](https://unsplash.com)
 ([licence](https://unsplash.com/license)) by the
 [National Gallery of Art](https://unsplash.com/@ngadc),
