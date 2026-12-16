@@ -7,6 +7,7 @@ plugins {
     alias(libs.plugins.androidMultiplatformLibrary)
     alias(libs.plugins.composeMultiplatform)
     alias(libs.plugins.composeCompiler)
+    alias(libs.plugins.mavenPublish)
 }
 
 kotlin {
@@ -55,6 +56,45 @@ kotlin {
         }
         commonTest.dependencies {
             implementation(libs.kotlin.test)
+        }
+    }
+}
+
+mavenPublishing {
+    // Uploads to the Central Portal and stops there: the release is a button in it.
+    publishToMavenCentral(automaticRelease = false)
+
+    // Central refuses anything unsigned, but a build for this machine needs no key.
+    val hasKey = listOf("signingInMemoryKey", "signing.secretKeyRingFile")
+        .any { providers.gradleProperty(it).isPresent }
+    if (hasKey) signAllPublications()
+
+    coordinates("io.github.mejdi14", "kmp-odd-scroll", "0.1.0")
+
+    pom {
+        name.set("KMP Odd Scroll")
+        description.set("Odd scrolling styles for Compose Multiplatform: carousels, 3D racks, a darkroom wheel and more, each a single composable.")
+        inceptionYear.set("2026")
+        url.set("https://github.com/mejdi14/KMPOddScroll")
+
+        licenses {
+            license {
+                name.set("Apache-2.0")
+                url.set("https://www.apache.org/licenses/LICENSE-2.0.txt")
+                distribution.set("repo")
+            }
+        }
+        scm {
+            url.set("https://github.com/mejdi14/KMPOddScroll")
+            connection.set("scm:git:git://github.com/mejdi14/KMPOddScroll.git")
+            developerConnection.set("scm:git:ssh://git@github.com/mejdi14/KMPOddScroll.git")
+        }
+        developers {
+            developer {
+                id.set("mejdi14")
+                name.set("Mejdi Hafiene")
+                url.set("https://github.com/mejdi14/")
+            }
         }
     }
 }

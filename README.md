@@ -206,6 +206,17 @@ demo pane on the right.
 
 For iOS, open [`iosApp`](./iosApp) in Xcode.
 
+## Publishing
+
+`oddScroll` goes out as `io.github.mejdi14:kmp-odd-scroll`; the version is in
+[`oddScroll/build.gradle.kts`](./oddScroll/build.gradle.kts). The Maven Central
+login and the signing key are read from `~/.gradle/gradle.properties`.
+
+```bash
+./gradlew :oddScroll:publishToMavenLocal      # to this machine, no key needed
+./gradlew :oddScroll:publishToMavenCentral    # to the Central Portal, where it waits to be released
+```
+
 ## Credits
 
 Flex Carousel's paintings are museum scans from [Unsplash](https://unsplash.com)
@@ -303,6 +314,11 @@ CD Rack's disc labels come from the
 from [Emu-Land](https://www.emu-land.net/library/manuals/psx). The artwork
 belongs to each game's publisher and is shown only to illustrate the demo — swap
 it for your own before using this anywhere real.
+
+## Licence
+
+The library is under [Apache 2.0](./LICENSE). The demos' pictures keep their
+own licences, listed in the credits.
 
 ---
 
