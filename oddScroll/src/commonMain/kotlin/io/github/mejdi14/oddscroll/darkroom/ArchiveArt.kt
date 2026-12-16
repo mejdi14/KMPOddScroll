@@ -9,6 +9,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
@@ -23,13 +24,26 @@ internal const val TRACK_X = 657f
 internal const val TRACK_Y = 310f
 internal const val TRACK_R = 570f
 internal const val TRACK_RISE = 102f
+// Extra length above the rail so the supports reach the ceiling in the wider framing.
+internal const val POST_EXTENSION = 72
 
-/** Bake the paper, its two wooden clips and the photo together. One projective draw per print. */
-internal fun archivePrint(photo: ImageBitmap): MipImage {
+/** Blank, developed and fogged sheets share one outline, including the wooden pegs. */
+internal fun archivePrint(photo: ImageBitmap? = null, fogged: Boolean = false): MipImage {
     val paper = paint(360, 552) {
-        drawRect(Color(0xFFFFF8E9), Offset(0f, 72f), Size(360f, 480f))
-        drawImage(photo, dstOffset = IntOffset(14, 86),
-            dstSize = IntSize(332, 452), filterQuality = FilterQuality.Low)
+        val stock = if (fogged) Color(0xFF1E1916) else Color(0xFFFFF8E9)
+        drawRect(stock, Offset(0f, 72f), Size(360f, 480f))
+        if (photo != null) {
+            drawImage(photo, dstOffset = IntOffset(14, 86),
+                dstSize = IntSize(332, 452), filterQuality = FilterQuality.Low)
+        } else if (!fogged) {
+            // Fine registration marks on the fresh paper fade with the exposure.
+            for (x in 22..338 step 316) for (y in 96..528 step 432) {
+                val corner = Offset(x.toFloat(), y.toFloat())
+                val ink = Color(0x90470400)
+                drawLine(ink, corner, corner + Offset(if (x < 180) 20f else -20f, 0f), 1.8f)
+                drawLine(ink, corner, corner + Offset(0f, if (y < 312) 20f else -20f), 1.8f)
+            }
+        }
         drawRect(
             Brush.linearGradient(listOf(Color(0x160F0800), Color(0x09FFEDCE), Color(0x180D0500)),
                 Offset(0f, 72f), Offset(360f, 552f)),
@@ -47,7 +61,7 @@ internal fun archivePrint(photo: ImageBitmap): MipImage {
 }
 
 /** A seamless studio and the soft shadow of the fixed track. Only the paper shadows move. */
-internal fun archiveBackdrop(day: Boolean): ImageBitmap = paint(664, 592) {
+internal fun archiveBackdrop(day: Boolean, zoom: Float): ImageBitmap = paint(664, 592) {
     drawRect(Brush.radialGradient(
         if (day) listOf(Color(0xFFFFFDF7), Color(0xFFFFF9F1), Color(0xFFFAEDE1))
         else listOf(Color(0xFF61141C), Color(0xFF36171B), Color(0xFF100F12)),
@@ -56,8 +70,8 @@ internal fun archiveBackdrop(day: Boolean): ImageBitmap = paint(664, 592) {
     val floor = if (day) Color(0xFFFAEFE3) else Color(0xFF241E20)
     drawRect(Brush.verticalGradient(listOf(floor.copy(alpha = 0f), floor), 404f, 590f))
     withTransform({
-        translate(332f, 519f)
-        scale(311f, 43f, Offset.Zero)
+        translate(332f, 296f + (519f - 296f) * zoom)
+        scale(311f * zoom, 43f * zoom, Offset.Zero)
     }) {
         val tint = if (day) Color(0xFF694A33) else Color.Black
         drawCircle(Brush.radialGradient(
@@ -92,11 +106,16 @@ private fun DrawScope.band(front: Boolean, bottom: Float, top: Float, metal: Bru
 }
 
 /** Paint each finish only once. The overhead posts and brushed highlights stay fixed as the rail turns. */
-internal fun archiveTrack(day: Boolean): ImageBitmap = paint(1328, 426) {
+internal fun archiveTrack(day: Boolean): ImageBitmap = paint(1328, 426 + POST_EXTENSION) {
+    translate(top = POST_EXTENSION.toFloat()) { drawTrack(day) }
+}.finished()
+
+private fun DrawScope.drawTrack(day: Boolean) {
     val post = listOf(Color(0xFF262124), Color(0xFFCFC5BB), Color.White, Color(0xFF665A53), Color(0xFF241D20))
     for (x in floatArrayOf(212f, 668f, 1115f)) {
         val y = if (x == 668f) 161f else 218f
-        drawRect(Brush.horizontalGradient(post, x - 5f, x + 5f), Offset(x - 5f, 0f), Size(10f, y))
+        drawRect(Brush.horizontalGradient(post, x - 5f, x + 5f),
+            Offset(x - 5f, -POST_EXTENSION.toFloat()), Size(10f, y + POST_EXTENSION))
         drawRect(Brush.horizontalGradient(post, x - 8f, x + 8f), Offset(x - 8f, y - 10f), Size(16f, 14f))
     }
     val dark = if (day) Color(0xFF675E56) else Color(0xFF0D0A0C)
@@ -129,4 +148,4 @@ internal fun archiveTrack(day: Boolean): ImageBitmap = paint(1328, 426) {
         drawOval(Color(0x48FF0707), origin, extent, style = Stroke(5f))
     }
     drawOval(if (day) Color(0xFF625147) else Color(0xFFFF1722), origin, extent, style = Stroke(2.4f))
-}.finished()
+}

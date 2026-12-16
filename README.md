@@ -95,12 +95,15 @@ The rack draws every case once before it can be used; `state.loaded` runs from
 
 The **Midnight Darkroom** demo hangs twelve noir photographs from a suspended
 steel rail. Drag or flick to turn it, scroll with a wheel or trackpad, or tap
-a photograph to bring it to the front. Pull or tap the ivory switch at the
-upper right to fade between daylight and the red safelight. The prints stay
-developed and the rail keeps its position.
+a photograph to bring it to the front. Leave it there under the safelight
+for 2.6 seconds to develop it from blank. Turning the rail pauses the exposure.
+
+Pull or tap the ivory switch at the upper right for daylight. Prints below
+80% development go dark. Pull again to hang fresh paper under the safelight.
+The rail keeps its position through both changes.
 
 ```kotlin
-val state = rememberDarkroomScrollState(initialLightOn = true)
+val state = rememberDarkroomScrollState()
 DarkroomArchive(
     items = prints,
     modifier = Modifier.fillMaxSize(),
@@ -108,14 +111,14 @@ DarkroomArchive(
 )
 ```
 
-The demo opens with the app's current theme. In the library the archive starts
-in midnight mode by default. Call `state.toggleLight()` to change the light.
+The demo opens under the safelight in either app theme. The centre sheet
+starts blank and the other shots are partly exposed. Set `initialDevelopment`
+to supply starting exposures from 0 to 1. Call `state.toggleLight()` to pull
+the cord from code.
 
 ### Photographic backdrop
 
-For prints that develop as they reach the front, supply a room photograph.
-Switching on the light darkens unfinished prints. Switching it off starts
-a fresh roll.
+To use the same development cycle against a room photograph, supply a backdrop.
 
 ```kotlin
 DarkroomScroll(

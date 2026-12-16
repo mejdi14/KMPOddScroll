@@ -167,7 +167,7 @@ class DarkroomScrollState internal constructor(initialIndex: Int = 0, initialLig
     /** True while the wheel is dragged, coasting or turning to a print. */
     val isScrollInProgress: Boolean get() = dragging || moving
 
-    /** Whether the white light is on. The archive keeps its prints under both lights. */
+    /** Whether the white light is on. Unfinished prints darken under white light. */
     var isLightOn by mutableStateOf(initialLightOn)
         private set
 
@@ -266,8 +266,7 @@ class DarkroomScrollState internal constructor(initialIndex: Int = 0, initialLig
     // --- the light ---------------------------------------------------------------
 
     /**
-     * Pulls the cord. The archive changes light only. On a developing wheel,
-     * turning the white light on shows every finished print in
+     * Pulls the cord. Turning the white light on shows every finished print in
      * its colours and blackens the sheets that were not; turning it off again
      * hangs fresh ones all round.
      */
@@ -442,8 +441,7 @@ class DarkroomScrollState internal constructor(initialIndex: Int = 0, initialLig
         turnWheel(dt)
         swingSheets(dt)
         switchLight(dt)
-        // The archive uses finished paper. Neither light can spoil the roll.
-        if (!studio || developSeconds > 0f) developSheets(dt)
+        developSheets(dt)
         swingCord(dt)
         tick++
         if (studio && settled()) atRest = true

@@ -147,18 +147,20 @@ fun DarkroomScroll(
 
 /**
  * An endless photographic archive with a suspended rail, wooden pegs and a pull switch.
- * The prints are permanent. Tap or pull the cord to move between daylight and safelight
- * without losing the current print. Drag anywhere, flick, scroll, or tap a print to turn.
+ * The front print develops under the safelight. Daylight spoils unfinished prints.
+ * Pull the cord again for fresh paper. Drag anywhere, flick, scroll, or tap a print to turn.
+ * [initialDevelopment] sets each sheet's exposure on first hanging, from 0 to 1.
  */
 @Composable
 fun DarkroomArchive(
     items: List<DarkroomItem>,
     modifier: Modifier = Modifier,
     state: DarkroomScrollState = rememberDarkroomScrollState(),
+    initialDevelopment: List<Float> = emptyList(),
 ) = DarkroomWheel(
-    items, modifier, printRatio = 0.75f, developSeconds = 0f, zoom = 1f, swing = 0.42f,
+    items, modifier, printRatio = 0.75f, developSeconds = 2.6f, zoom = 0.9f, swing = 0.42f,
     settle = true, lightCord = true, orbitEnabled = false, userScrollEnabled = true,
-    onItemClick = null, state = state, backdrop = null, initialDevelopment = emptyList(), archive = true,
+    onItemClick = null, state = state, backdrop = null, initialDevelopment = initialDevelopment, archive = true,
 )
 
 @Composable
@@ -187,7 +189,7 @@ private fun DarkroomWheel(
     }
 
     val scene = remember(backdrop, archive) {
-        DarkroomScene(backdrop?.let { Studio(it) }, if (archive) ArchiveRail() else null)
+        DarkroomScene(backdrop?.let { Studio(it) }, if (archive) ArchiveRail(zoom) else null)
     }
     // Keyed on the pictures rather than the list, so a host that builds its
     // list afresh each composition does not have them all cut again.
