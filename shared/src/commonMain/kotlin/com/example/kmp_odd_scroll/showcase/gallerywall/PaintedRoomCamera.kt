@@ -249,15 +249,22 @@ internal class PaintedRoomCamera(private val atlas: ImageBitmap) {
 
     fun recenter(at: Offset) { center = at }
 
-    fun draw(scope: DrawScope) {
-        // Every cube point is at least one unit from the eye, so nothing shallower than
-        // the ray through the farthest viewport corner can reach the screen.
-        val size = scope.size
+    /**
+     * The least depth any point of the cube or of a [PaintedPlane.study] can have and still
+     * reach [size]. Both lie at least one unit from the eye, so nothing shallower than the
+     * ray through the farthest viewport corner is drawn on screen.
+     */
+    fun onScreenDepth(size: Size): Float {
         val reach = maxOf(
             maxOf(center.getDistanceSquared(), (center - Offset(size.width, 0f)).getDistanceSquared()),
             maxOf((center - Offset(0f, size.height)).getDistanceSquared(), (center - Offset(size.width, size.height)).getDistanceSquared()),
         )
-        val onScreen = focal / sqrt(focal * focal + reach)
+        return focal / sqrt(focal * focal + reach)
+    }
+
+    fun draw(scope: DrawScope) {
+        val size = scope.size
+        val onScreen = onScreenDepth(size)
         for ((i, face) in faces.withIndex()) {
             face.project(this)
             if (!face.visible(bounds, size)) continue

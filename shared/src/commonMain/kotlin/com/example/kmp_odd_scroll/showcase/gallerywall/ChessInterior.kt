@@ -18,6 +18,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 import com.example.kmp_odd_scroll.showcase.internal.lerp
 import com.example.kmp_odd_scroll.showcase.internal.smoothstep
@@ -189,7 +190,14 @@ internal class ChessInterior(private val views: ChessRoomViews) {
         }
         if (forward.visible(photoBounds, size)) withTransform({ transform(forward.matrix) }) {
             if (plateEdgeAlpha == 1f) {
-                drawChessPlate(picture, position)
+                // A wide pane can show the plate's near side while its far side swings behind the eye.
+                val onScreen = camera.onScreenDepth(size)
+                val plate = picture.plate
+                forward.frontStrips(IntRect(0, 0, plate.width, plate.height), onScreen * .5f, onScreen) { piece ->
+                    drawImage(plate, srcOffset = piece.topLeft, srcSize = piece.size, dstOffset = piece.topLeft,
+                        dstSize = piece.size, filterQuality = FilterQuality.Medium)
+                }
+                drawChessWinFaces(picture, position)
             } else {
                 backdrop.draw(this, picture.plate, plateEdgeAlpha)
                 drawChessWinFaces(picture, position)
