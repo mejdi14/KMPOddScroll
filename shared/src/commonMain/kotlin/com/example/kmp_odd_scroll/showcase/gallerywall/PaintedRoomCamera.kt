@@ -14,11 +14,19 @@ import androidx.compose.ui.graphics.Matrix
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.toRect
 import com.example.kmp_odd_scroll.showcase.internal.frameRate
 import kotlinx.coroutines.flow.first
+import kotlin.math.abs
+import kotlin.math.ceil
 import kotlin.math.cos
+import kotlin.math.floor
 import kotlin.math.sin
+import kotlin.math.sqrt
+
+private const val MAX_FRONT_STRIPS = 24
 
 /** Drags and scrolls share the room's sensitivity and damped follow. */
 internal class RoomGaze(
@@ -132,6 +140,53 @@ internal class PaintedPlane private constructor(
 
     fun inFront(point: Offset) = depth(point.x, point.y) > .001f
 
+    private fun nearestCorner(rect: IntRect) = minOf(
+        depth(rect.left.toFloat(), rect.top.toFloat()), depth(rect.right.toFloat(), rect.top.toFloat()),
+        depth(rect.left.toFloat(), rect.bottom.toFloat()), depth(rect.right.toFloat(), rect.bottom.toFloat()),
+    )
+
+    /**
+     * Cuts [rect] into strips that each lie wholly at least [near] deep and together cover
+     * every part of it at least [needed] deep. A projected quad that reaches behind the eye
+     * is dropped or torn by some Skia backends (the web among them), so nothing drawn may.
+     */
+    fun frontStrips(rect: IntRect, near: Float, needed: Float, strip: (IntRect) -> Unit) {
+        if (nearestCorner(rect) >= near) return strip(rect)
+        val a = matrix[3, 3]
+        val bx = matrix[0, 3]
+        val by = matrix[1, 3]
+        // Split across the axis that changes depth least; the other axis is cut exactly per strip.
+        val alongX = abs(bx) * rect.width <= abs(by) * rect.height
+        val g = if (alongX) bx else by
+        val h = if (alongX) by else bx
+        val lo = if (alongX) rect.left else rect.top
+        val hi = if (alongX) rect.right else rect.bottom
+        val crossLo = if (alongX) rect.top else rect.left
+        val crossHi = if (alongX) rect.bottom else rect.right
+        val count = ceil(abs(g) * (hi - lo) / ((needed - near) * .8f)).toInt().coerceIn(1, MAX_FRONT_STRIPS)
+        for (k in 0 until count) {
+            val s0 = lo + (hi - lo) * k / count
+            val s1 = lo + (hi - lo) * (k + 1) / count
+            // Depth is linear, so the deepest point of each cross-section lies on a strip edge.
+            val deepest = a + maxOf(g * s0, g * s1)
+            var t0 = crossLo.toFloat()
+            var t1 = crossHi.toFloat()
+            when {
+                h > 0f -> t0 = maxOf(t0, (needed - deepest) / h)
+                h < 0f -> t1 = minOf(t1, (needed - deepest) / h)
+                deepest < needed -> continue
+            }
+            val c0 = (floor(t0).toInt() - 1).coerceAtLeast(crossLo)
+            val c1 = (ceil(t1).toInt() + 1).coerceAtMost(crossHi)
+            if (c1 <= c0) continue
+            // A pixel of overlap keeps hairline seams out between neighbouring strips.
+            val e0 = (s0 - 1).coerceAtLeast(lo)
+            val e1 = (s1 + 1).coerceAtMost(hi)
+            val piece = if (alongX) IntRect(e0, c0, e1, c1) else IntRect(c0, e0, c1, e1)
+            if (nearestCorner(piece) > .001f) strip(piece)
+        }
+    }
+
     fun visibleCenter(rect: Rect, viewport: Size): Boolean {
         val p = rect.center
         return depth(p.x, p.y) > .001f && matrix.map(p) in Rect(Offset.Zero, viewport)
@@ -167,9 +222,9 @@ internal class PaintedRoomCamera(private val atlas: ImageBitmap) {
     // Leave its outermost texel for bilinear filtering at the edge of the atlas tile.
     private val inset = 1
     private val start = inset - gutter
-    private val drawStart = IntOffset(start, start)
     private val tile = IntSize(stride - 2 * inset, stride - 2 * inset)
-    private val bounds = Rect(start.toFloat(), start.toFloat(), (start + tile.width).toFloat(), (start + tile.height).toFloat())
+    private val drawBounds = IntRect(start, start, start + tile.width, start + tile.height)
+    private val bounds = drawBounds.toRect()
     var focal = 1f
         private set
     var center = Offset.Zero
@@ -195,11 +250,24 @@ internal class PaintedRoomCamera(private val atlas: ImageBitmap) {
     fun recenter(at: Offset) { center = at }
 
     fun draw(scope: DrawScope) {
+        // Every cube point is at least one unit from the eye, so nothing shallower than
+        // the ray through the farthest viewport corner can reach the screen.
+        val size = scope.size
+        val reach = maxOf(
+            maxOf(center.getDistanceSquared(), (center - Offset(size.width, 0f)).getDistanceSquared()),
+            maxOf((center - Offset(0f, size.height)).getDistanceSquared(), (center - Offset(size.width, size.height)).getDistanceSquared()),
+        )
+        val onScreen = focal / sqrt(focal * focal + reach)
         for ((i, face) in faces.withIndex()) {
             face.project(this)
-            if (face.visible(bounds, scope.size)) scope.withTransform({ transform(face.matrix) }) {
-                drawImage(atlas, srcOffset = IntOffset(i % 3 * stride + inset, i / 3 * stride + inset),
-                    srcSize = tile, dstOffset = drawStart, dstSize = tile, filterQuality = FilterQuality.Low)
+            if (!face.visible(bounds, size)) continue
+            val tileX = i % 3 * stride + inset - start
+            val tileY = i / 3 * stride + inset - start
+            scope.withTransform({ transform(face.matrix) }) {
+                face.frontStrips(drawBounds, onScreen * .5f, onScreen) { piece ->
+                    drawImage(atlas, srcOffset = IntOffset(tileX + piece.left, tileY + piece.top), srcSize = piece.size,
+                        dstOffset = piece.topLeft, dstSize = piece.size, filterQuality = FilterQuality.Low)
+                }
             }
         }
     }
