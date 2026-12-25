@@ -169,6 +169,40 @@ shader, so it looks the same on every target.
 
 <br>
 
+## Card Wallet
+
+Browse sixteen illustrated business cards with a vertical drag, flick or scroll.
+
+- Switch between **Deck**, **Stack**, **Helix**, **Scatter** and **List** without losing your place.
+- Drag along the surname index in Deck, Stack or List to jump to a contact.
+- In Scatter, tap a card to pick it up, then tap it again to open the contact.
+  The contact actions preview sample details locally.
+
+```kotlin
+val wallet = rememberCardWalletScrollState()
+CardWalletScroll(
+    items = contacts,
+    modifier = Modifier.fillMaxSize(),
+    layout = CardWalletLayout.Helix,
+    state = wallet,
+    onItemClick = { index -> openContact(contacts[index]) },
+) { contact ->
+    BusinessCardFace(contact)
+}
+```
+
+| Parameter | Default | |
+| --- | --- | --- |
+| `layout` | `Deck` | changing this animates the cards into their new positions |
+| `aspect` | `1.75f` | card width divided by height |
+| `card` | required | composable for one face, measured to the card's bounds |
+
+The wallet keeps every card composed, so it works best with small collections.
+Its position stops at either end of the list. The demo supplies the card artwork,
+layout picker, index and contact view.
+
+<br>
+
 ## Every style
 
 Each style is one composable, and every one of them shares the same shape:
@@ -208,6 +242,7 @@ in the demo as its default; each is documented in KDoc.
 | `CdRackScroll` | `CdRackItem` | see above |
 | `DarkroomScroll` | `DarkroomItem` | see above |
 | `DarkroomArchive` | `DarkroomItem` | see above |
+| `CardWalletScroll` | any item type | five layouts for a finite collection of composable cards |
 | `GalleryWallScroll` | `GalleryWallItem` | paintings round the inside of a room; `frame` (`GalleryWallFrame`, `GalleryWallOrnament`), `labels`, `roomDepth`, `roomHalfWidth`, `gap`, `eyeLevel`, `stiffness` |
 | `TerraceScroll` | `TerraceItem` | a deck stacked back both ways from the front card; `depth`, `shrink`, `levelStep`, `aspect`, `shadowColor` |
 | `RunwayScroll` | `RunwayItem` | card plinths on a colour-banded runway with a margin index; `sections`, `contentColor`, `shadowColor`, settle spring; state adds `autoplay` and `animateScrollToSection` |
@@ -262,6 +297,9 @@ makes the key and puts both there.
 ```
 
 ## Credits
+
+Card Wallet is based on [Designer Elo’s business card interaction](https://twitter.com/Designer_Elo/status/2130246880877556103).
+The demo draws the faces with Compose text and shapes.
 
 The Midnight Darkroom photographs were created with OpenAI image generation for this project. The 1940s case is fictional.
 

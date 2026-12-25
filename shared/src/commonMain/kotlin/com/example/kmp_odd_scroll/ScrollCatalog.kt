@@ -2,6 +2,7 @@ package com.example.kmp_odd_scroll
 
 import androidx.compose.runtime.Composable
 import com.example.kmp_odd_scroll.demos.CardSphereDemoScreen
+import com.example.kmp_odd_scroll.demos.CardWalletDemoScreen
 import com.example.kmp_odd_scroll.demos.CartwheelDemoScreen
 import com.example.kmp_odd_scroll.demos.CdRackDemoScreen
 import com.example.kmp_odd_scroll.demos.DarkroomDemoScreen
@@ -119,6 +120,15 @@ private val allScrollDemos: List<ScrollDemo> = listOf(
         tech = "Projective transforms",
         ready = true,
         screen = { DarkroomDemoScreen() },
+    ),
+    ScrollDemo(
+        route = "card_wallet",
+        category = "Interactive",
+        title = "Card Wallet",
+        subtitle = "Browse business cards in five layouts, pick one up and open its contact",
+        tech = "Layer transforms",
+        ready = true,
+        screen = { CardWalletDemoScreen() },
     ),
     ScrollDemo(
         route = "terrace",
