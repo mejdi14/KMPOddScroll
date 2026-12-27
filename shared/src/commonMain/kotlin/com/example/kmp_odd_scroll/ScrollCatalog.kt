@@ -5,14 +5,18 @@ import com.example.kmp_odd_scroll.demos.CardSphereDemoScreen
 import com.example.kmp_odd_scroll.demos.CartwheelDemoScreen
 import com.example.kmp_odd_scroll.demos.CdRackDemoScreen
 import com.example.kmp_odd_scroll.demos.DarkroomDemoScreen
+import com.example.kmp_odd_scroll.demos.DescentCarouselDemoScreen
 import com.example.kmp_odd_scroll.demos.EdgeDistortionDemoScreen
+import com.example.kmp_odd_scroll.demos.FanBookDemoScreen
 import com.example.kmp_odd_scroll.demos.FlexCarouselDemoScreen
 import com.example.kmp_odd_scroll.demos.GalleryWallDemoScreen
+import com.example.kmp_odd_scroll.demos.ImageWheel3DDemoScreen
 import com.example.kmp_odd_scroll.demos.InfiniteMenuDemoScreen
 import com.example.kmp_odd_scroll.demos.InfiniteSpiralDemoScreen
 import com.example.kmp_odd_scroll.demos.LiftStackDemoScreen
 import com.example.kmp_odd_scroll.demos.RunwayDemoScreen
 import com.example.kmp_odd_scroll.demos.TerraceDemoScreen
+import com.example.kmp_odd_scroll.demos.TiltedStackCarouselDemoScreen
 
 /**
  * One entry per scroll style. Drives both the home menu and the navigation
@@ -135,6 +139,42 @@ private val allScrollDemos: List<ScrollDemo> = listOf(
         subtitle = "A perspective runway of papercraft dioramas whose cutouts flip upright as you scroll past",
         tech = "Projective transforms",
         screen = { RunwayDemoScreen() },
+    ),
+    ScrollDemo(
+        route = "image_wheel_3d",
+        category = "Radial",
+        title = "Image Wheel 3D",
+        subtitle = "Spin a ring of vintage film posters or tap one to turn it face on",
+        tech = "Perspective projection",
+        ready = true,
+        screen = { ImageWheel3DDemoScreen() },
+    ),
+    ScrollDemo(
+        route = "descent_carousel",
+        category = "Vertical",
+        title = "Descent Carousel",
+        subtitle = "Dive from the surface to the abyss and open field notes at each stop",
+        tech = "Canvas transforms",
+        ready = true,
+        screen = { DescentCarouselDemoScreen() },
+    ),
+    ScrollDemo(
+        route = "fan_book",
+        category = "Interactive",
+        title = "Fan Book",
+        subtitle = "Turn the leaves of a fanned book to see museum paintings in pairs",
+        tech = "Projective transforms",
+        ready = true,
+        screen = { FanBookDemoScreen() },
+    ),
+    ScrollDemo(
+        route = "tilted_stack_carousel",
+        category = "Stacked",
+        title = "Tilted Stack Carousel",
+        subtitle = "Scroll through a leaning stack of photos and paintings or tap the centre to enlarge it",
+        tech = "Layer transforms",
+        ready = true,
+        screen = { TiltedStackCarouselDemoScreen() },
     ),
 )
 

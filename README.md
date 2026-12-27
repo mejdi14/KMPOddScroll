@@ -90,6 +90,93 @@ The rack draws every case once before it can be used; `state.loaded` runs from
 
 <br>
 
+## Four gallery demos
+
+These demos reuse the posters, landscapes and paintings bundled with the app.
+The examples take `ImageBitmap` values and fill the available pane. Each style
+accepts `reducedMotion = true` and honours a system animation scale of zero.
+
+### Image Wheel 3D
+
+- Drag sideways or scroll to spin the ring of film posters. Tap a poster to
+  bring it to the front, where the cards part and the poster turns to face you.
+
+```kotlin
+ImageWheel3DScroll(
+    items = listOf(
+        ImageWheel3DItem(theKid, "The Kid"),
+        ImageWheel3DItem(metropolis, "Metropolis"),
+        ImageWheel3DItem(wings, "Wings"),
+    ),
+    modifier = Modifier.fillMaxSize(),
+)
+```
+
+### Descent Carousel
+
+- Drag upwards to dive or choose a depth on the gauge. Tap the round photograph
+  or the jellyfish’s **Explore** button to read the field notes for that stop.
+
+```kotlin
+val dive = rememberDescentCarouselScrollState()
+DescentCarouselScroll(
+    items = listOf(
+        DescentCarouselItem(
+            image = channel, title = "Rose channel", depthMeters = 0, zone = "Surface",
+            introduction = "We set the buoy at the bend.",
+            observation = "A comb jelly turns in the reflection.",
+            facts = listOf("Tide" to "Rising"),
+        ),
+        DescentCarouselItem(
+            image = forest, title = "Kelp aisle", depthMeters = 18, zone = "Sunlight",
+            introduction = "Light falls through the kelp.",
+            observation = "A shoal crosses the sand.",
+            facts = listOf("Visibility" to "12 m"),
+        ),
+    ),
+    modifier = Modifier.fillMaxSize(),
+    state = dive,
+)
+```
+
+### Fan Book
+
+- Drag a leaf across the spine or tap either side to turn a page. The demo
+  turns pages automatically after a pause. Set `autoTurn = false` for manual
+  reading.
+
+```kotlin
+FanBookScroll(
+    items = listOf(
+        FanBookPage(june, "Flaming June, Frederic Leighton"),
+        FanBookPage(automat, "Automat, Edward Hopper"),
+        FanBookPage(sunflowers, "Sunflowers, Vincent van Gogh"),
+        FanBookPage(almond, "Almond Blossoms, Vincent van Gogh"),
+    ),
+    modifier = Modifier.fillMaxSize(),
+    autoTurn = false,
+)
+```
+
+### Tilted Stack Carousel
+
+- Swipe vertically or tap an exposed card to centre it. Tap the centre card to
+  straighten and enlarge it. The slideshow pauses while you inspect the picture.
+
+```kotlin
+TiltedStackCarouselScroll(
+    items = listOf(
+        TiltedStackCarouselItem(coast, "Tidal Blue", "Coastlines", isPhoto = true),
+        TiltedStackCarouselItem(wheat, "Wind in the Wheat", "Pastorals"),
+        TiltedStackCarouselItem(peaks, "Thin Air", "Highlands", isPhoto = true),
+    ),
+    modifier = Modifier.fillMaxSize(),
+    autoplayMillis = 3200,
+)
+```
+
+<br>
+
 ## Darkroom
 
 The **Midnight Darkroom** demo hangs twelve noir photographs from a suspended
@@ -171,7 +258,7 @@ shader, so it looks the same on every target.
 
 ## Every style
 
-Each style is one composable, and every one of them shares the same shape:
+Each style is one composable. Here is a typical call using Terrace.
 
 ```kotlin
 val state = rememberTerraceScrollState(initialIndex = 2)
@@ -191,10 +278,9 @@ TerraceScroll(
 // state.step(by)           a whole item on or back, where the style has an order
 ```
 
-With `onItemClick` left null, a tap does the style's own thing, usually
-bringing the tapped item to the front. Indices wrap, and a run goes the short
-way round. Every size and feel constant is a parameter, with the look shown
-in the demo as its default; each is documented in KDoc.
+Where a style accepts `onItemClick`, leaving it null keeps the default tap
+behaviour. Navigation and state methods vary by style. See the table and
+each composable's KDoc for details.
 
 | Style | Items | Notes |
 | --- | --- | --- |
@@ -211,6 +297,10 @@ in the demo as its default; each is documented in KDoc.
 | `GalleryWallScroll` | `GalleryWallItem` | paintings round the inside of a room; `frame` (`GalleryWallFrame`, `GalleryWallOrnament`), `labels`, `roomDepth`, `roomHalfWidth`, `gap`, `eyeLevel`, `stiffness` |
 | `TerraceScroll` | `TerraceItem` | a deck stacked back both ways from the front card; `depth`, `shrink`, `levelStep`, `aspect`, `shadowColor` |
 | `RunwayScroll` | `RunwayItem` | card plinths on a colour-banded runway with a margin index; `sections`, `contentColor`, `shadowColor`, settle spring; state adds `autoplay` and `animateScrollToSection` |
+| `ImageWheel3DScroll` | `ImageWheel3DItem` | looping ring of square crops, with `state.step(by)` and `state.animateScrollTo(index)` |
+| `DescentCarouselScroll` | `DescentCarouselItem` | stops at the first and last levels, with `state.openDetail()` and `state.closeDetail()` for notes |
+| `FanBookScroll` | `FanBookPage` | paired pages, with `autoTurn`, `state.next()` and `state.previous()` |
+| `TiltedStackCarouselScroll` | `TiltedStackCarouselItem` | looping stack with `autoplayMillis`, `state.toggleExpanded()` and parallax for `isPhoto` cards |
 
 The library only scrolls. Everything the demos do on top of that — taking a CD
 case out, walking into a painting, opening a card beside its text, intro runs,
@@ -360,6 +450,12 @@ CD Rack's disc labels come from the
 from [Emu-Land](https://www.emu-land.net/library/manuals/psx). The artwork
 belongs to each game's publisher and is shown only to illustrate the demo — swap
 it for your own before using this anywhere real.
+
+The four gallery interactions are based on HorizonX’s
+[Image Wheel 3D](https://horizonx.so/tools/image-wheel-3d),
+[Descent Carousel](https://horizonx.so/tools/descent-carousel),
+[Fan Book](https://horizonx.so/tools/fan-book) and
+[Tilted Stack Carousel](https://horizonx.so/tools/tilted-stack-carousel).
 
 ## Licence
 
