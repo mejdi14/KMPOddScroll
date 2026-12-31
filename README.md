@@ -203,6 +203,46 @@ layout picker, index and contact view.
 
 <br>
 
+## Year Dial
+
+- Drag down to bring the next month into view, or turn the wheel one month at a time.
+  The dial snaps to the nearest month and wraps from December to January.
+- The demo plays a ten-second loop. Dragging takes over immediately. After the dial
+  settles, playback continues from the month you picked.
+
+```kotlin
+val dial = rememberYearDialScrollState(initialIndex = 0)
+YearDialScroll(
+    labels = listOf(
+        "JANUARY", "FEBRUARY", "MARCH", "APRIL", "MAY", "JUNE",
+        "JULY", "AUGUST", "SEPTEMBER", "OCTOBER", "NOVEMBER", "DECEMBER",
+    ),
+    modifier = Modifier.fillMaxSize().background(Color.Black),
+    state = dial,
+) { month ->
+    Canvas(Modifier.fillMaxSize()) {
+        val radius = size.height * 0.47f
+        drawCircle(Color.hsv(month * 30f, 0.8f, 1f), radius, Offset(radius, center.y))
+    }
+}
+```
+
+| Parameter | Default | Purpose |
+| --- | --- | --- |
+| `labels` | required | Twelve short labels in calendar order, starting with January |
+| `modifier` | `Modifier` | Supply bounded width and height and your own background |
+| `state` | `rememberYearDialScrollState()` | Read `currentIndex` or call `step`, `scrollTo` and `animateScrollTo` |
+| `color` | `Color.White` | Label and tick color |
+| `userScrollEnabled` | `true` | Enable drag and wheel input |
+| `radialOffset` | `{ 0f }` | Move a label and badge toward the pivot in units of the 720 × 1280 design |
+| `badge` | required | A composable per zero-based month, fitted to a 240 × 120 slot |
+
+All twelve badges stay composed. The demo drives the dial with `state.seek(monthPosition)`,
+where 0.5 is halfway from January to February. Calls to `seek` yield while
+`state.isScrollInProgress` is true. The library leaves playback timing to the caller.
+
+<br>
+
 ## Every style
 
 Each style is one composable, and every one of them shares the same shape:
@@ -243,6 +283,7 @@ in the demo as its default; each is documented in KDoc.
 | `DarkroomScroll` | `DarkroomItem` | see above |
 | `DarkroomArchive` | `DarkroomItem` | see above |
 | `CardWalletScroll` | any item type | five layouts for a finite collection of composable cards |
+| `YearDialScroll` | twelve labels and composable badges | rotating month dial with continuous wrap and spring snapping |
 | `GalleryWallScroll` | `GalleryWallItem` | paintings round the inside of a room; `frame` (`GalleryWallFrame`, `GalleryWallOrnament`), `labels`, `roomDepth`, `roomHalfWidth`, `gap`, `eyeLevel`, `stiffness` |
 | `TerraceScroll` | `TerraceItem` | a deck stacked back both ways from the front card; `depth`, `shrink`, `levelStep`, `aspect`, `shadowColor` |
 | `RunwayScroll` | `RunwayItem` | card plinths on a colour-banded runway with a margin index; `sections`, `contentColor`, `shadowColor`, settle spring; state adds `autoplay` and `animateScrollToSection` |
@@ -297,6 +338,8 @@ makes the key and puts both there.
 ```
 
 ## Credits
+
+Year Dial takes its motion and layout from [this year recap animation](https://pin.it/2oNMF7YQp).
 
 Card Wallet is based on [Designer Elo’s business card interaction](https://twitter.com/Designer_Elo/status/2130246880877556103).
 The demo draws the faces with Compose text and shapes.

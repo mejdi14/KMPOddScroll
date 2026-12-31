@@ -14,6 +14,7 @@ import com.example.kmp_odd_scroll.demos.InfiniteSpiralDemoScreen
 import com.example.kmp_odd_scroll.demos.LiftStackDemoScreen
 import com.example.kmp_odd_scroll.demos.RunwayDemoScreen
 import com.example.kmp_odd_scroll.demos.TerraceDemoScreen
+import com.example.kmp_odd_scroll.demos.YearDialDemoScreen
 
 /**
  * One entry per scroll style. Drives both the home menu and the navigation
@@ -129,6 +130,15 @@ private val allScrollDemos: List<ScrollDemo> = listOf(
         tech = "Layer transforms",
         ready = true,
         screen = { CardWalletDemoScreen() },
+    ),
+    ScrollDemo(
+        route = "year_dial",
+        category = "Circular",
+        title = "Year Dial",
+        subtitle = "Turn a year of illustrated badges one month at a time",
+        tech = "Canvas and layer transforms",
+        ready = true,
+        screen = { YearDialDemoScreen() },
     ),
     ScrollDemo(
         route = "terrace",
