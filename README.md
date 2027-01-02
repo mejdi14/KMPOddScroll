@@ -243,6 +243,65 @@ where 0.5 is halfway from January to February. Calls to `seek` yield while
 
 <br>
 
+## Floating Edge Arc
+
+- Drag vertically or scroll the wheel along the right-edge arc to bring each glowing orb
+  into center focus, with a smoked-glass label pill beside the active orb.
+- Tap a neighbor orb to glide it to center, tap the centered orb or label pill to confirm,
+  or tap the dimmed backdrop or bottom-right close button to dismiss.
+- Pair with `Modifier.floatingEdgeArcBackdropBlur` to blur an existing live stage smoothly
+  in a graphics layer without recomposing it, or pass a `background` composable directly.
+
+```kotlin
+val state = rememberFloatingEdgeArcScrollState(initialIndex = 0, infinite = true)
+var pickerOpen by remember { mutableStateOf(true) }
+val blurProgress = animateFloatAsState(if (pickerOpen) 1f else 0f)
+
+Box(Modifier.fillMaxSize()) {
+    LiveStage(
+        modifier = Modifier
+            .fillMaxSize()
+            .floatingEdgeArcBackdropBlur(radius = 9.dp, progress = { blurProgress.value }),
+    )
+    if (pickerOpen) {
+        FloatingEdgeArcScroll(
+            items = styles,
+            label = { it.title },
+            subtitle = { it.durationLabel },
+            accentColor = { it.accentColor },
+            state = state,
+            onPreview = { index -> activeIndex = index },
+            onItemClick = { index -> activeIndex = index; pickerOpen = false },
+            onDismiss = { pickerOpen = false },
+        ) { style, isVisible ->
+            StyleOrbThumbnail(style, isVisible)
+        }
+    }
+}
+```
+
+| Parameter | Default | Purpose |
+| --- | --- | --- |
+| `items` | required | Items displayed as circular orbs along the right-edge arc |
+| `label` | required | Title shown in the floating label pill and accessibility semantics |
+| `subtitle` | `{ null }` | Optional secondary line below the title in the label pill |
+| `accentColor` | `Color(0xFF7DE8FF)` | Glow halo and luminous ring tint for the focused orb |
+| `state` | `rememberFloatingEdgeArcScrollState()` | Read `currentIndex` or call `step`, `scrollTo` and `animateScrollTo` |
+| `infinite` | `true` | Wrap continuously in both directions, or clamp with rubber-band resistance |
+| `backdropBlurRadius` | `10.dp` | Blur radius applied when `background` is supplied |
+| `scrimColor` | `Color.Black.copy(alpha = 0.14f)` | Dimming veil behind the arc and label pill |
+| `stepDegrees` | `12.2f` | Angular spacing in degrees between adjacent orbs |
+| `reducedMotion` | `false` | Settle snaps immediately and skip label pill transitions |
+| `userScrollEnabled` | `true` | Enable vertical drag, fling and wheel input |
+| `showCloseButton` | `true` | Show the circular close button at the bottom-right corner |
+| `onPreview` | `null` | Called whenever the centered item index changes while browsing |
+| `onItemClick` | `null` | Called when the centered orb or label pill is tapped |
+| `onDismiss` | `null` | Called when the dimmed backdrop or close button is tapped |
+| `background` | `null` | Optional backdrop composable rendered inside the picker with blur |
+| `itemContent` | required | Composable rendered inside each circular orb slot |
+
+<br>
+
 ## Every style
 
 Each style is one composable, and every one of them shares the same shape:
@@ -284,6 +343,7 @@ in the demo as its default; each is documented in KDoc.
 | `DarkroomArchive` | `DarkroomItem` | see above |
 | `CardWalletScroll` | any item type | five layouts for a finite collection of composable cards |
 | `YearDialScroll` | twelve labels and composable badges | rotating month dial with continuous wrap and spring snapping |
+| `FloatingEdgeArcScroll` | any item type | right-edge curved orb picker with luminous focus ring, smoked-glass label pill and `floatingEdgeArcBackdropBlur` |
 | `GalleryWallScroll` | `GalleryWallItem` | paintings round the inside of a room; `frame` (`GalleryWallFrame`, `GalleryWallOrnament`), `labels`, `roomDepth`, `roomHalfWidth`, `gap`, `eyeLevel`, `stiffness` |
 | `TerraceScroll` | `TerraceItem` | a deck stacked back both ways from the front card; `depth`, `shrink`, `levelStep`, `aspect`, `shadowColor` |
 | `RunwayScroll` | `RunwayItem` | card plinths on a colour-banded runway with a margin index; `sections`, `contentColor`, `shadowColor`, settle spring; state adds `autoplay` and `animateScrollToSection` |

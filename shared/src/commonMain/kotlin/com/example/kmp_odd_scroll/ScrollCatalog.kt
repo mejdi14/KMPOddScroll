@@ -8,6 +8,7 @@ import com.example.kmp_odd_scroll.demos.CdRackDemoScreen
 import com.example.kmp_odd_scroll.demos.DarkroomDemoScreen
 import com.example.kmp_odd_scroll.demos.EdgeDistortionDemoScreen
 import com.example.kmp_odd_scroll.demos.FlexCarouselDemoScreen
+import com.example.kmp_odd_scroll.demos.FloatingEdgeArcDemoScreen
 import com.example.kmp_odd_scroll.demos.GalleryWallDemoScreen
 import com.example.kmp_odd_scroll.demos.InfiniteMenuDemoScreen
 import com.example.kmp_odd_scroll.demos.InfiniteSpiralDemoScreen
@@ -139,6 +140,15 @@ private val allScrollDemos: List<ScrollDemo> = listOf(
         tech = "Canvas and layer transforms",
         ready = true,
         screen = { YearDialDemoScreen() },
+    ),
+    ScrollDemo(
+        route = "floating_edge_arc",
+        category = "Arc",
+        title = "Floating Edge Arc",
+        subtitle = "Glowing orbs on a right-edge arc floating over a softly blurred live stage",
+        tech = "Layer transforms & blur",
+        ready = true,
+        screen = { FloatingEdgeArcDemoScreen() },
     ),
     ScrollDemo(
         route = "terrace",
